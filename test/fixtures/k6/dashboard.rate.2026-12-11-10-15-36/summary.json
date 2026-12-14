@@ -1,0 +1,1468 @@
+{
+ "meta": {
+  "test": "dashboard",
+  "env": "staging",
+  "profile": "rate",
+  "runId": "2026-12-11-10-15-36",
+  "params": {
+   "rate": 12,
+   "maxVus": 200,
+   "role": "Administrator",
+   "skipPrivileges": false
+  }
+ },
+ "root_group": {
+  "id": "d41d8cd98f00b204e9800998ecf8427e",
+  "groups": [],
+  "checks": [
+   {
+    "name": "GET dashboardPrefs 2xx",
+    "path": "::GET dashboardPrefs 2xx",
+    "id": "3a1c2580516a50f7e803a3535d377c51",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "name": "GET Privileges 2xx",
+    "path": "::GET Privileges 2xx",
+    "id": "8f61cb0fdc8ba785a2feb3ac8791ac3c",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "name": "GET CatalogStateNames 2xx",
+    "path": "::GET CatalogStateNames 2xx",
+    "id": "130c6ec2017dc15782af6fc4dfc83452",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "fails": 0,
+    "name": "GET CatalogProductNames 2xx",
+    "path": "::GET CatalogProductNames 2xx",
+    "id": "3c898687830c1d71d1bde252be8c9c6b",
+    "passes": 136
+   },
+   {
+    "name": "GET CatalogCountyNames 2xx",
+    "path": "::GET CatalogCountyNames 2xx",
+    "id": "a5a4041b09bda27cd6697310b740c9dd",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "name": "GET CatalogTypeNames 2xx",
+    "path": "::GET CatalogTypeNames 2xx",
+    "id": "fc128c8ea71378d72f6342648ca822d7",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "id": "7f328928f11447c9ba23988379dbae41",
+    "passes": 136,
+    "fails": 0,
+    "name": "GET CatalogPracticeNames 2xx",
+    "path": "::GET CatalogPracticeNames 2xx"
+   },
+   {
+    "name": "GET CatalogPlanNames 2xx",
+    "path": "::GET CatalogPlanNames 2xx",
+    "id": "d1dfeca26bddf49db5876bf262defee9",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "name": "GET CatalogIntendedUseNames 2xx",
+    "path": "::GET CatalogIntendedUseNames 2xx",
+    "id": "b34378feb7c6c63279897c0d40cef594",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "name": "GET CatalogOptionNames 2xx",
+    "path": "::GET CatalogOptionNames 2xx",
+    "id": "b949cf281e5e02823117533743d914ec",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "name": "GET CatalogIntervalNames 2xx",
+    "path": "::GET CatalogIntervalNames 2xx",
+    "id": "8e4d888a74496da7987ef12e1f645c13",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "id": "eb52d2144283b5a525fa78cf1b98d4ed",
+    "passes": 136,
+    "fails": 0,
+    "name": "GET AreaTypeCodes 2xx",
+    "path": "::GET AreaTypeCodes 2xx"
+   },
+   {
+    "fails": 0,
+    "name": "GET ExemptAreaCodes 2xx",
+    "path": "::GET ExemptAreaCodes 2xx",
+    "id": "5713e768056a337dce5b22edf27a69ba",
+    "passes": 136
+   },
+   {
+    "name": "GET ProcessingCodes 2xx",
+    "path": "::GET ProcessingCodes 2xx",
+    "id": "85ca8b543bdeb84dbbd69a522e1d9313",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "passes": 136,
+    "fails": 0,
+    "name": "GET Programs/Categories 2xx",
+    "path": "::GET Programs/Categories 2xx",
+    "id": "661b01d0754106649df13db2f8d04310"
+   },
+   {
+    "name": "GET Offerings/UnitOptions 2xx",
+    "path": "::GET Offerings/UnitOptions 2xx",
+    "id": "aa3359378a7170f569afe77d5b4fbb32",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "passes": 136,
+    "fails": 0,
+    "name": "GET Users/Directory 2xx",
+    "path": "::GET Users/Directory 2xx",
+    "id": "f3b94030cdb4035ec7f8a5e9fc3bb0dd"
+   },
+   {
+    "passes": 68,
+    "fails": 0,
+    "name": "GET Offerings/Categories 2xx",
+    "path": "::GET Offerings/Categories 2xx",
+    "id": "9d6fc6c79e3b0a9a7a299d4976f6e22f"
+   },
+   {
+    "name": "GET KeyDates 2xx",
+    "path": "::GET KeyDates 2xx",
+    "id": "07002249bc170605194c79f4ffbad215",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "fails": 0,
+    "name": "GET recentlyOpened 2xx",
+    "path": "::GET recentlyOpened 2xx",
+    "id": "c6d1d3d84b251b72aceaedb85e96203c",
+    "passes": 68
+   },
+   {
+    "passes": 68,
+    "fails": 0,
+    "name": "GET releaseNote 2xx",
+    "path": "::GET releaseNote 2xx",
+    "id": "1c2db5c6102dc9d635dd9011398507cb"
+   },
+   {
+    "passes": 68,
+    "fails": 0,
+    "name": "GET notificationCenter 2xx",
+    "path": "::GET notificationCenter 2xx",
+    "id": "41034cd935d80444fe1330260a662e74"
+   },
+   {
+    "name": "GET persistedGrant 2xx",
+    "path": "::GET persistedGrant 2xx",
+    "id": "2011c0414d977fa2ed3364b99bbc7035",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "name": "GET appPrefs user 2xx",
+    "path": "::GET appPrefs user 2xx",
+    "id": "437bc69d9e50ca106601e556155e24d2",
+    "passes": 272,
+    "fails": 0
+   },
+   {
+    "name": "GET userpreferences 2xx",
+    "path": "::GET userpreferences 2xx",
+    "id": "e5b6e2304fc32433bdbef76d96e0635b",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "name": "GET teamInputPreferences 2xx",
+    "path": "::GET teamInputPreferences 2xx",
+    "id": "a4fadfbd26fef18b497d31ff6bd564df",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "name": "POST Orders 2xx",
+    "path": "::POST Orders 2xx",
+    "id": "f0b96bd24e22e3539dd1a01f98f6168d",
+    "passes": 136,
+    "fails": 0
+   },
+   {
+    "name": "POST Filters 2xx",
+    "path": "::POST Filters 2xx",
+    "id": "f8e8cff4e37c0201b86069cb199327ab",
+    "passes": 68,
+    "fails": 0
+   },
+   {
+    "path": "::GET teamPreferences 2xx",
+    "id": "0a5c8859589e5e146aaf1bd3aac8af77",
+    "passes": 68,
+    "fails": 0,
+    "name": "GET teamPreferences 2xx"
+   },
+   {
+    "id": "bf7603d84b3a43c9de10f0f437094ce0",
+    "passes": 272,
+    "fails": 0,
+    "name": "GET appPrefs team 2xx",
+    "path": "::GET appPrefs team 2xx"
+   },
+   {
+    "name": "POST orders/linked/bulk 2xx",
+    "path": "::POST orders/linked/bulk 2xx",
+    "id": "423854e95e8193504657f3fb0ca14e48",
+    "passes": 136,
+    "fails": 0
+   }
+  ],
+  "name": "",
+  "path": ""
+ },
+ "options": {
+  "summaryTrendStats": [
+   "avg",
+   "min",
+   "med",
+   "max",
+   "p(90)",
+   "p(95)"
+  ],
+  "summaryTimeUnit": "",
+  "noColor": true
+ },
+ "state": {
+  "testRunDurationMs": 420006.5086,
+  "isStdOutTTY": false,
+  "isStdErrTTY": false
+ },
+ "metrics": {
+  "http_req_blocked": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "p(90)": 1.0091899999999998,
+    "p(95)": 324.151825,
+    "avg": 30.05295339572195,
+    "min": 0,
+    "med": 0,
+    "max": 502.3812
+   }
+  },
+  "http_req_duration{name:GET CatalogPracticeNames}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 550.1533647058826,
+    "min": 224.8113,
+    "med": 515.87595,
+    "max": 1059.7465,
+    "p(90)": 881.37125,
+    "p(95)": 903.84685
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:POST orders/linked/bulk}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET appPrefs user}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "max": 1151.727,
+    "p(90)": 343.06692000000004,
+    "p(95)": 832.1553099999999,
+    "avg": 317.2593231617645,
+    "min": 188.8854,
+    "med": 273.7655
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET CatalogPlanNames}": {
+   "values": {
+    "fails": 136,
+    "rate": 0,
+    "passes": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default"
+  },
+  "http_req_failed{name:GET notificationCenter}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:POST Orders}": {
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   }
+  },
+  "http_req_duration{name:GET ExemptAreaCodes}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 214.01059485294113,
+    "min": 194.824,
+    "med": 202.09910000000002,
+    "max": 460.8529,
+    "p(90)": 230.67034999999998,
+    "p(95)": 276.5805
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{expected_response:true}": {
+   "contains": "time",
+   "values": {
+    "med": 262.50199999999995,
+    "max": 2256.313,
+    "p(90)": 724.38963,
+    "p(95)": 833.5637799999997,
+    "avg": 346.59872721925166,
+    "min": 0
+   },
+   "type": "trend"
+  },
+  "http_req_duration{name:GET persistedGrant}": {
+   "contains": "time",
+   "values": {
+    "p(95)": 288.9826,
+    "avg": 215.02835000000002,
+    "min": 191.0881,
+    "med": 198.24875,
+    "max": 355.5309,
+    "p(90)": 272.08795000000003
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "http_req_failed{name:GET Privileges}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_duration{name:GET CatalogProductNames}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 344.9924367647059,
+    "min": 193.9332,
+    "med": 251.1184,
+    "max": 659.1509,
+    "p(90)": 526.8112,
+    "p(95)": 562.612625
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET notificationCenter}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "min": 198.5041,
+    "med": 288.9611,
+    "max": 1858.6713,
+    "p(90)": 803.7050500000003,
+    "p(95)": 1111.30961,
+    "avg": 385.2902294117647
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET teamPreferences}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_failed{name:GET ExemptAreaCodes}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET recentlyOpened}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET Programs/Categories}": {
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default"
+  },
+  "http_req_duration{name:GET CatalogYears}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 0,
+    "min": 0,
+    "med": 0,
+    "max": 0,
+    "p(90)": 0,
+    "p(95)": 0
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET CatalogOptionNames}": {
+   "values": {
+    "min": 190.6747,
+    "med": 303.69455000000005,
+    "max": 648.1632,
+    "p(90)": 559.88535,
+    "p(95)": 571.5495500000001,
+    "avg": 352.5655316176473
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend",
+   "contains": "time"
+  },
+  "screen_duration": {
+   "contains": "time",
+   "values": {
+    "avg": 3884.676470588235,
+    "min": 3251,
+    "med": 3791.5,
+    "max": 5977,
+    "p(90)": 4626.2,
+    "p(95)": 4929.3
+   },
+   "type": "trend"
+  },
+  "http_req_duration{name:GET appPrefs team}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "p(95)": 1002.9426349999999,
+    "avg": 314.9570165441178,
+    "min": 184.6856,
+    "med": 200.7558,
+    "max": 2256.313,
+    "p(90)": 272.59119000000004
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET CatalogStateNames}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "min": 190.6837,
+    "med": 204.67605,
+    "max": 495.2228,
+    "p(90)": 391.1835,
+    "p(95)": 431.33055,
+    "avg": 263.3986544117647
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "max": 2256.313,
+    "p(90)": 724.38963,
+    "p(95)": 833.5637799999997,
+    "avg": 346.59872721925166,
+    "min": 0,
+    "med": 262.50199999999995
+   },
+   "thresholds": {
+    "p(95)<2000": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET CatalogIntendedUseNames}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET appPrefs team}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 272
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "checks": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "passes": 3672,
+    "fails": 0,
+    "rate": 1
+   }
+  },
+  "data_received": {
+   "type": "counter",
+   "contains": "data",
+   "values": {
+    "count": 105931341,
+    "rate": 252213.5701018039
+   }
+  },
+  "http_req_failed{name:GET teamInputPreferences}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET recentlyOpened}": {
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 229.15694558823532,
+    "min": 187.8072,
+    "med": 195.28660000000002,
+    "max": 900.8066,
+    "p(90)": 271.4233300000001,
+    "p(95)": 328.851325
+   }
+  },
+  "http_req_failed{name:GET releaseNote}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET Users/Directory}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "max": 1164.3663,
+    "p(90)": 805.0528999999999,
+    "p(95)": 832.216925,
+    "avg": 547.0001139705882,
+    "min": 286.0401,
+    "med": 595.0796499999999
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_reqs": {
+   "type": "counter",
+   "contains": "default",
+   "values": {
+    "count": 3740,
+    "rate": 8.904623912773337
+   }
+  },
+  "http_req_failed{name:GET dashboardPrefs}": {
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   }
+  },
+  "http_req_duration{name:GET CatalogIntervalNames}": {
+   "contains": "time",
+   "values": {
+    "p(90)": 437.67105000000004,
+    "p(95)": 480.631075,
+    "avg": 293.55781397058826,
+    "min": 189.7837,
+    "med": 228.81279999999998,
+    "max": 593.764
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "http_req_duration{name:GET userpreferences}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 259.47542058823535,
+    "min": 185.7347,
+    "med": 198.11735,
+    "max": 1029.6158,
+    "p(90)": 285.16648000000004,
+    "p(95)": 484.73965999999973
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET CatalogIntervalNames}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET ProcessingCodes}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 208.04707794117644,
+    "min": 195.3259,
+    "med": 201.67595,
+    "max": 404.6077,
+    "p(90)": 211.25990000000002,
+    "p(95)": 234.76395000000002
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET Offerings/Categories}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "fails": 68,
+    "rate": 0,
+    "passes": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "iterations": {
+   "type": "counter",
+   "contains": "default",
+   "values": {
+    "count": 67,
+    "rate": 0.15952133747481645
+   }
+  },
+  "http_req_tls_handshaking": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "min": 0,
+    "med": 0,
+    "max": 358.7115,
+    "p(90)": 0,
+    "p(95)": 198.82071,
+    "avg": 18.195034973262036
+   }
+  },
+  "http_req_connecting": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "p(90)": 1.00891,
+    "p(95)": 124.56851,
+    "avg": 11.465525561497328,
+    "min": 0,
+    "med": 0,
+    "max": 216.2928
+   }
+  },
+  "http_req_failed{name:GET CatalogYears}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_failed{name:GET appPrefs user}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 272
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_duration{name:GET CatalogIntendedUseNames}": {
+   "values": {
+    "med": 280.80555,
+    "max": 706.5342,
+    "p(90)": 589.00685,
+    "p(95)": 596.713025,
+    "avg": 369.42037352941196,
+    "min": 190.8389
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend",
+   "contains": "time"
+  },
+  "http_req_failed{name:GET ProcessingCodes}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "screen_duration{screen:dashboard}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "med": 3791.5,
+    "max": 5977,
+    "p(90)": 4626.2,
+    "p(95)": 4929.3,
+    "avg": 3884.676470588235,
+    "min": 3251
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_waiting": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "p(95)": 604.5428749999999,
+    "avg": 298.3197170588242,
+    "min": 0,
+    "med": 219.08499999999998,
+    "max": 2256.313,
+    "p(90)": 486.36514999999997
+   }
+  },
+  "http_req_duration{name:GET Offerings/UnitOptions}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 246.91780955882345,
+    "min": 191.304,
+    "med": 208.04575,
+    "max": 655.6982,
+    "p(90)": 320.6222,
+    "p(95)": 337.85922500000004
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "vus_max": {
+   "type": "gauge",
+   "contains": "default",
+   "values": {
+    "value": 24,
+    "min": 24,
+    "max": 24
+   }
+  },
+  "http_req_duration{name:GET CatalogTypeNames}": {
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 495.3835014705882,
+    "min": 206.1588,
+    "med": 456.3636,
+    "max": 844.9208,
+    "p(90)": 770.2758,
+    "p(95)": 809.0110999999999
+   }
+  },
+  "http_req_duration{name:GET Privileges}": {
+   "values": {
+    "p(90)": 827.69072,
+    "p(95)": 867.0539399999999,
+    "avg": 752.2821338235296,
+    "min": 339.707,
+    "med": 761.8896,
+    "max": 1129.6841
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend",
+   "contains": "time"
+  },
+  "http_req_failed{name:GET CatalogOptionNames}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_failed{name:POST Filters}": {
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default"
+  },
+  "http_req_failed{name:GET CatalogStateNames}": {
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default"
+  },
+  "http_req_failed{name:GET CatalogTypeNames}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_duration{name:GET teamInputPreferences}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 264.5165352941176,
+    "min": 182.8398,
+    "med": 193.1864,
+    "max": 966.4204,
+    "p(90)": 402.52089000000177,
+    "p(95)": 851.6865399999998
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "vus": {
+   "type": "gauge",
+   "contains": "default",
+   "values": {
+    "value": 1,
+    "min": 0,
+    "max": 12
+   }
+  },
+  "http_req_failed{name:GET AreaTypeCodes}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET dashboardPrefs}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "max": 1436.7934,
+    "p(90)": 614.6603000000001,
+    "p(95)": 799.5327749999999,
+    "avg": 482.5220455882352,
+    "min": 260.7032,
+    "med": 433.142
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET persistedGrant}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "fails": 68,
+    "rate": 0,
+    "passes": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_sending": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 0.11223965240641733,
+    "min": 0,
+    "med": 0,
+    "max": 9.7532,
+    "p(90)": 0.5214,
+    "p(95)": 0.5464
+   }
+  },
+  "http_req_duration{name:POST orders/linked/bulk}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 265.3785955882352,
+    "min": 196.4521,
+    "med": 205.47205000000002,
+    "max": 1009.0189,
+    "p(90)": 479.97785,
+    "p(95)": 714.075975
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET Programs/Categories}": {
+   "contains": "time",
+   "values": {
+    "min": 197.9135,
+    "med": 216.86305,
+    "max": 570.4012,
+    "p(90)": 313.02015,
+    "p(95)": 322.92265000000003,
+    "avg": 249.51556764705882
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "http_req_duration{name:GET CatalogPlanNames}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 280.92200073529415,
+    "min": 191.3555,
+    "med": 271.7202,
+    "max": 563.4188,
+    "p(90)": 398.63895,
+    "p(95)": 433.640125
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:POST Orders}": {
+   "contains": "time",
+   "values": {
+    "avg": 410.05810220588245,
+    "min": 308.2741,
+    "med": 397.18675,
+    "max": 629.4793,
+    "p(90)": 528.0872,
+    "p(95)": 552.548
+   },
+   "thresholds": {
+    "p(95)<2000": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "http_req_duration{name:GET releaseNote}": {
+   "contains": "time",
+   "values": {
+    "max": 1851.8919,
+    "p(90)": 858.1829600000011,
+    "p(95)": 1172.348215,
+    "avg": 392.9227426470588,
+    "min": 194.703,
+    "med": 287.67785000000003
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "http_req_failed{name:GET CatalogPracticeNames}": {
+   "values": {
+    "fails": 136,
+    "rate": 0,
+    "passes": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default"
+  },
+  "http_req_failed": {
+   "contains": "default",
+   "values": {
+    "passes": 0,
+    "fails": 3740,
+    "rate": 0
+   },
+   "thresholds": {
+    "rate<0.05": {
+     "ok": true
+    },
+    "rate<0.01": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_failed{name:GET Offerings/UnitOptions}": {
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate"
+  },
+  "http_req_duration{name:POST Filters}": {
+   "contains": "time",
+   "values": {
+    "p(95)": 563.74198,
+    "avg": 465.86675147058804,
+    "min": 384.1405,
+    "med": 459.07435,
+    "max": 606.2009,
+    "p(90)": 512.8438600000001
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "http_req_failed{name:GET CatalogCountyNames}": {
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   }
+  },
+  "data_sent": {
+   "type": "counter",
+   "contains": "data",
+   "values": {
+    "count": 2774684,
+    "rate": 6606.2881007458745
+   }
+  },
+  "http_req_duration{name:GET teamPreferences}": {
+   "contains": "time",
+   "values": {
+    "med": 200.59735,
+    "max": 2249.4332,
+    "p(90)": 441.7297800000026,
+    "p(95)": 979.99759,
+    "avg": 317.43764852941183,
+    "min": 184.6856
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend"
+  },
+  "iteration_duration": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "med": 49760.9514,
+    "max": 62092.9141,
+    "p(90)": 57409.14628,
+    "p(95)": 60007.548859999995,
+    "avg": 49274.836992537304,
+    "min": 35876.8401
+   }
+  },
+  "http_req_duration{name:GET AreaTypeCodes}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 228.79161029411762,
+    "min": 195.0608,
+    "med": 202.2423,
+    "max": 543.4064,
+    "p(90)": 331.19304999999997,
+    "p(95)": 433.2406
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET Offerings/Categories}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "min": 192.7633,
+    "med": 200.33350000000002,
+    "max": 509.7525,
+    "p(90)": 218.09195,
+    "p(95)": 241.74272499999998,
+    "avg": 209.11836470588233
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET KeyDates}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "fails": 68,
+    "rate": 0,
+    "passes": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_failed{name:GET Users/Directory}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "fails": 136,
+    "rate": 0,
+    "passes": 0
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_receiving": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "avg": 48.166770508021436,
+    "min": 0,
+    "med": 0.5125500000000001,
+    "max": 671.2783,
+    "p(90)": 160.55954,
+    "p(95)": 428.39053999999925
+   }
+  },
+  "http_req_duration{name:GET KeyDates}": {
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   },
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "max": 1685.0817,
+    "p(90)": 952.1084600000002,
+    "p(95)": 1093.390805,
+    "avg": 756.6576691176471,
+    "min": 610.5168,
+    "med": 714.62955
+   }
+  },
+  "http_req_failed{name:GET CatalogProductNames}": {
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   },
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 136
+   }
+  },
+  "http_req_failed{name:GET userpreferences}": {
+   "type": "rate",
+   "contains": "default",
+   "values": {
+    "rate": 0,
+    "passes": 0,
+    "fails": 68
+   },
+   "thresholds": {
+    "rate>=0": {
+     "ok": true
+    }
+   }
+  },
+  "http_req_duration{name:GET CatalogCountyNames}": {
+   "type": "trend",
+   "contains": "time",
+   "values": {
+    "med": 462.5926,
+    "max": 947.6585,
+    "p(90)": 889.09755,
+    "p(95)": 907.5236500000001,
+    "avg": 581.3535220588238,
+    "min": 244.4483
+   },
+   "thresholds": {
+    "max>=0": {
+     "ok": true
+    }
+   }
+  }
+ }
+}

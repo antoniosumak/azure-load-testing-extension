@@ -1,0 +1,41 @@
+@import 'tailwindcss';
+@source "./";
+@source "../shared";
+
+/* ADO theme variables come from the SDK (applyTheme). Fallbacks = light theme. Greys are translucent so they work on dark themes too. */
+@theme {
+	--color-page: var(--background-color, #ffffff);
+	--color-card: var(--callout-background-color, #ffffff);
+	--color-fg: var(--text-primary-color, rgba(0, 0, 0, 0.9));
+	--color-muted: var(--text-secondary-color, rgba(0, 0, 0, 0.62));
+	--color-faint: var(--text-disabled-color, rgba(0, 0, 0, 0.4));
+	--color-subtle: rgba(128, 128, 128, 0.05);
+	--color-btn: rgba(128, 128, 128, 0.1);
+	--color-line: rgba(128, 128, 128, 0.15);
+	--color-line-strong: rgba(128, 128, 128, 0.4);
+	--color-accent: var(--communication-background, #0078d4);
+	--color-risk: #a4262c;
+	--color-risk-bg: rgba(209, 52, 56, 0.12);
+	--color-risk-line: rgba(209, 52, 56, 0.35);
+	--color-ok: #107c10;
+	--color-ok-fg: #0b5a08;
+	--color-ok-bg: rgba(16, 124, 16, 0.14);
+	--color-ok-line: rgba(16, 124, 16, 0.4);
+	--color-warn: #835b00;
+	--color-warn-bg: #fff4ce;
+	--color-warn-line: #f2d98c;
+	--font-sans: 'Segoe UI', system-ui, sans-serif;
+	--font-mono: Consolas, 'Cascadia Mono', monospace;
+}
+
+html,
+body {
+	margin: 0;
+	background: var(--color-page);
+	color: var(--color-fg);
+	font-family: var(--font-sans);
+	font-size: 14px;
+}
+.tabular {
+	font-variant-numeric: tabular-nums;
+}

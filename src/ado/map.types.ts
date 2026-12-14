@@ -1,0 +1,74 @@
+import type { TBaseline, TLoadTestResult, TProfile } from '../../shared/contract.types.ts';
+
+export interface TBuildInfo {
+	buildNumber: string; // e.g. 20261211.2
+	definitionId: number;
+	finishedAt?: string;
+	heavy: boolean; // has HEAVY_TAG
+	id: number;
+	requestedBy: string; // display name; "Scheduled" for schedule-triggered runs
+	result?: string; // ADO build result
+	startedAt: string;
+	status: string; // ADO build status
+	webUrl: string; // the pipeline run page
+}
+
+export interface TAdoBuild {
+	_links: { web: { href: string } };
+	buildNumber: string;
+	definition: { id: number };
+	finishTime?: string;
+	id: number;
+	queueTime: string;
+	reason: string;
+	requestedFor?: { displayName: string };
+	result?: string;
+	startTime?: string;
+	status: string;
+	tags?: Array<string>;
+}
+
+// The parts of a raw k6 summary.json (handleSummary data plus the meta the loadtests write) that are read here.
+type TValues = Record<string, number>;
+export interface TK6Summary {
+	meta: {
+		env: string;
+		params: {
+			maxVus?: number;
+			rate?: number;
+			role: string;
+			skipPrivileges?: boolean;
+			vus?: number;
+		};
+		profile: TProfile;
+		runId: string; // 2026-12-11-10-15-36, UTC
+		scope?: string; // absent in summaries written before the pipeline passed SCOPE
+		test: string;
+	};
+	metrics: Record<string, { values: TValues }>;
+	state: { testRunDurationMs: number };
+}
+
+export interface TK6Run {
+	dir: string;
+	hasReport: boolean;
+	summary: TK6Summary;
+}
+
+export interface TIndexInput {
+	baselines: Map<string, TBaseline>;
+	build: TBuildInfo;
+	results: Array<TLoadTestResult>;
+}
+
+// What the extension data service rejects with: a plain object deserialized from the host frame, not an Error.
+export interface TDocError {
+	serverError?: { typeKey?: string };
+	status?: number;
+}
+
+// The k6 tests in the repo that Start run can target, by the loadtests package's folder convention.
+export interface TTestCatalog {
+	screens: Array<string>;
+	workflows: Array<string>;
+}

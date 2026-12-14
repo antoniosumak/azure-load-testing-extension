@@ -1,0 +1,41 @@
+{
+	"name": "azure-load-testing-extension",
+	"version": "0.3.0",
+	"private": true,
+	"description": "k6 load tests in Azure DevOps: a Load test tab on each run and a Load tests hub",
+	"type": "module",
+	"scripts": {
+		"typecheck": "tsc -p .",
+		"test": "node --test \"test/*.test.ts\"",
+		"build": "esbuild src/tab/main.tsx src/hub/main.tsx --bundle --format=esm --minify --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --entry-names=[dir] --outdir=dist && tailwindcss -i src/styles.css -o dist/app.css --minify && node -e \"for (const f of ['tab.html','hub.html']) require('fs').cpSync('src/'+f,'dist/'+f)\"",
+		"package": "npm run build && tfx extension create --manifest-globs vss-extension.json --output-path out/",
+		"lint": "oxlint --type-aware",
+		"lint:fix": "oxlint --type-aware --fix",
+		"format": "oxfmt .",
+		"format:check": "oxfmt --check .",
+		"publish": "npm run build && tfx extension publish --manifest-globs vss-extension.json --token %ADO_PAT%"
+	},
+	"dependencies": {
+		"@tanstack/react-query": "^5.103.2",
+		"azure-devops-extension-sdk": "^5.0.0",
+		"react": "^19.3.0",
+		"react-dom": "^19.3.0"
+	},
+	"devDependencies": {
+		"@interfere/landmines": "^0.2.1",
+		"@nkzw/oxlint-config": "^2.0.0",
+		"@oxlint/plugins": "^1.81.0",
+		"@tailwindcss/cli": "^4.3.3",
+		"@tanstack/eslint-plugin-query": "^5.105.0",
+		"@types/node": "^26.6.5",
+		"@types/react": "^19.3.0",
+		"@types/react-dom": "^19.3.0",
+		"esbuild": "^0.28.2",
+		"oxfmt": "^0.65.0",
+		"oxlint": "^1.81.0",
+		"oxlint-tsgolint": "^7.0.2004",
+		"tailwindcss": "^4.3.3",
+		"tfx-cli": "^0.24.2",
+		"typescript": "^7.0.2"
+	}
+}

@@ -1,0 +1,60 @@
+{
+	"manifestVersion": 1,
+	"id": "k6-load-tests",
+	"publisher": "Antonioumak",
+	"version": "0.3.0",
+	"name": "Load tests (k6)",
+	"description": "Run k6 load tests from Azure DevOps, see each run against its baseline, and follow trends over time.",
+	"public": true,
+	"icons": {
+		"default": "images/icon.png"
+	},
+	"content": {
+		"details": {
+			"path": "overview.md"
+		}
+	},
+	"tags": ["k6", "load testing", "performance", "baseline", "pipelines"],
+	"categories": ["Azure Pipelines"],
+	"targets": [
+		{
+			"id": "Microsoft.VisualStudio.Services"
+		}
+	],
+	"scopes": ["vso.build_execute", "vso.code"],
+	"contributions": [
+		{
+			"id": "load-test-tab",
+			"type": "ms.vss-build-web.build-results-tab",
+			"targets": ["ms.vss-build-web.build-results-view"],
+			"properties": {
+				"name": "Load test",
+				"uri": "dist/tab.html"
+			}
+		},
+		{
+			"id": "load-tests-hub",
+			"type": "ms.vss-web.hub",
+			"targets": ["ms.vss-build-web.build-release-hub-group"],
+			"properties": {
+				"name": "Load tests",
+				"uri": "dist/hub.html",
+				"icon": {
+					"light": "images/icon.png",
+					"dark": "images/icon.png"
+				},
+				"order": 120
+			}
+		}
+	],
+	"files": [
+		{
+			"path": "dist",
+			"addressable": true
+		},
+		{
+			"path": "images",
+			"addressable": true
+		}
+	]
+}

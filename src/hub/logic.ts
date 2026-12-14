@@ -1,0 +1,276 @@
+import {
+	ACCOUNTS,
+	FREE_RATE_MAX,
+	PROFILES,
+	resultKey,
+	RUN_STATUSES,
+	scopeLabel
+} from '../../shared/contract.ts';
+import type {
+	TAccount,
+	TBaseline,
+	TProfile,
+	TRunIndexEntry,
+	TRunStatus,
+	TStartRunRequest
+} from '../../shared/contract.types.ts';
+import type {
+	TBaselineRow,
+	TBox,
+	TMetric,
+	TRunFilter,
+	TSeriesOf,
+	TTrendPoint
+} from './logic.types.ts';
+
+export const ACCOUNT_LABEL = {
+	admin: 'Administrator',
+	agent: 'Agent',
+	processor: 'Processor'
+} satisfies Record<TAccount, string>;
+export const STATUS_LABEL = {
+	failing: 'Failing',
+	'no-baseline': 'No baseline',
+	ok: 'Within baseline',
+	regressed: 'Regressed'
+} satisfies Record<TRunStatus, string>;
+export const TIMEOUT_MS = 30_000;
+
+export const fmtMs = (ms: number) =>
+	ms < 1000 ? `${Math.round(ms)} ms` : `${Number((ms / 1000).toPrecision(3))} s`;
+export function fmtPct(p: number): string {
+	if (p === 0) {
+		return '0%';
+	}
+	if (p < 10) {
+		return `${p.toFixed(1)}%`;
+	}
+	return `${Math.round(p)}%`;
+}
+export const fmtCount = (n: number) => n.toLocaleString('en-US');
+const DAY = { day: 'numeric', month: 'short' } as const;
+export const fmtDay = (iso: string) => new Date(iso).toLocaleString('en-US', DAY);
+export const fmtWhen = (iso: string) =>
+	new Date(iso).toLocaleString('en-US', {
+		...DAY,
+		hour: '2-digit',
+		hourCycle: 'h23',
+		minute: '2-digit'
+	});
+
+export const filterRuns = (runs: Array<TRunIndexEntry>, f: TRunFilter) =>
+	runs.filter(
+		r =>
+			(!f.scope || r.scope === f.scope) &&
+			(!f.account || r.account === f.account) &&
+			(!f.env || r.env === f.env) &&
+			(!f.profile || r.profile === f.profile) &&
+			(!f.status || r.status === f.status)
+	);
+
+export const newestFirst = (runs: Array<TRunIndexEntry>) =>
+	[...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+
+// The filter options a set of runs actually has, in contract order.
+export function filterOptions(runs: Array<TRunIndexEntry>) {
+	const has = <T>(pick: (r: TRunIndexEntry) => T) => new Set(runs.map(pick));
+	const scopes = has(r => r.scope),
+		accounts = has(r => r.account),
+		envs = has(r => r.env),
+		profiles = has(r => r.profile),
+		statuses = has(r => r.status);
+	return {
+		account: ACCOUNTS.filter(a => accounts.has(a)).map((a): [TAccount, string] => [
+			a,
+			ACCOUNT_LABEL[a]
+		]),
+		env: [...envs]
+			.filter(Boolean)
+			.sort((a, b) => a.localeCompare(b))
+			.map((e): [string, string] => [e, e]),
+		profile: PROFILES.filter(p => profiles.has(p)).map((p): [TProfile, string] => [p, p]),
+		scope: [...scopes].map((s): [string, string] => [s, scopeLabel(s)]),
+		status: RUN_STATUSES.filter(s => statuses.has(s)).map((s): [TRunStatus, string] => [
+			s,
+			STATUS_LABEL[s]
+		])
+	};
+}
+
+// --- Trends ---
+
+export const METRICS: Array<{ id: TMetric; label: string }> = [
+	{ id: 'endpoint', label: 'Endpoint p95' },
+	{ id: 'screen', label: 'Screen p95' },
+	{ id: 'fail', label: 'Fail rate' },
+	{ id: 'requests', label: 'Requests' }
+];
+export const isP95 = (m: TMetric) => m === 'endpoint' || m === 'screen';
+export function fmtMetric(m: TMetric, v: number): string {
+	if (isP95(m)) {
+		return fmtMs(v);
+	}
+	if (m === 'fail') {
+		return fmtPct(v);
+	}
+	return fmtCount(v);
+}
+
+function metricValue(r: TRunIndexEntry, { endpoint, metric }: TSeriesOf): number | undefined {
+	if (metric === 'endpoint') {
+		return endpoint ? r.endpoints[endpoint]?.p95 : undefined;
+	}
+	if (metric === 'screen') {
+		return r.screenP95;
+	}
+	return metric === 'fail' ? r.failPct : r.requests;
+}
+
+// One point per run, oldest first; runs that did not call the endpoint are left out.
+export function trendSeries(runs: Array<TRunIndexEntry>, of: TSeriesOf): Array<TTrendPoint> {
+	return [...runs]
+		.sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+		.flatMap(run => {
+			const v = metricValue(run, of);
+			return v === undefined ? [] : [{ run, value: v }];
+		});
+}
+
+export const endpointNames = (runs: Array<TRunIndexEntry>) =>
+	[...new Set(runs.flatMap(r => Object.keys(r.endpoints)))].sort((a, b) => a.localeCompare(b));
+
+// The newest run's slowest endpoint: the one most worth watching.
+export function defaultEndpoint(runs: Array<TRunIndexEntry>): string | undefined {
+	const names = endpointNames(runs);
+	const latest = newestFirst(runs).find(r => r.slowest && names.includes(r.slowest.name));
+	return latest?.slowest?.name ?? names[0];
+}
+
+function niceStep(raw: number) {
+	const pow = 10 ** Math.floor(Math.log10(raw));
+	return ([1, 2, 2.5, 5, 10].find(m => m * pow >= raw) ?? 10) * pow;
+}
+
+const TICK_COUNT = 4;
+
+// Y axis top and ticks. The timeout line joins the axis only once p95 reaches half of it, so small p95s keep their detail.
+export function yAxis(values: Array<number>, metric: TMetric) {
+	let max = Math.max(0, ...values);
+	if (isP95(metric) && max >= TIMEOUT_MS / 2) {
+		max = Math.max(max, TIMEOUT_MS);
+	}
+	if (metric === 'fail') {
+		max = Math.max(max, 1);
+	}
+	if (max === 0) {
+		max = 1;
+	}
+	const step = niceStep(max / TICK_COUNT);
+	const top = Math.ceil(max / step - 1e-9) * step;
+	return {
+		ticks: Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step),
+		timeout: isP95(metric) && top >= TIMEOUT_MS,
+		top
+	};
+}
+
+export function chartGeometry(values: Array<number>, { box, yTop }: { box: TBox; yTop: number }) {
+	const step = values.length > 1 ? (box.right - box.left) / (values.length - 1) : 0;
+	const xs = values.map((_, i) =>
+		values.length > 1 ? box.left + i * step : (box.left + box.right) / 2
+	);
+	const y = (v: number) => box.bottom - (v / yTop) * (box.bottom - box.top);
+	const ys = values.map(y);
+	const line = xs.map((x, i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${ys[i].toFixed(1)}`).join(' ');
+	const area = xs.length
+		? `${line} L${xs.at(-1)!.toFixed(1)},${box.bottom} L${xs[0].toFixed(1)},${box.bottom} Z`
+		: '';
+	return { area, line, step: step || box.right - box.left, xs, y, ys };
+}
+
+// --- Baselines ---
+
+export const entryKey = (r: Pick<TRunIndexEntry, 'scope' | 'profile' | 'account' | 'env'>) =>
+	resultKey(r);
+
+const rowOrder = (row: TBaselineRow) =>
+	[
+		scopeLabel(row.scope),
+		PROFILES.indexOf(row.profile),
+		ACCOUNTS.indexOf(row.account),
+		row.env
+	] as const;
+
+// Every baseline, plus a row for each scope/profile/account/env that has runs but no baseline yet.
+export function baselineRows(
+	baselines: Array<TBaseline>,
+	runs: Array<TRunIndexEntry>
+): Array<TBaselineRow> {
+	const rows = new Map<string, TBaselineRow>(
+		baselines.map(b => [
+			resultKey(b),
+			{
+				account: b.account,
+				baseline: b,
+				env: b.env,
+				key: resultKey(b),
+				profile: b.profile,
+				scope: b.scope
+			}
+		])
+	);
+	for (const r of runs) {
+		const key = entryKey(r);
+		if (!rows.has(key)) {
+			rows.set(key, { account: r.account, env: r.env, key, profile: r.profile, scope: r.scope });
+		}
+	}
+	return [...rows.values()].sort((a, b) => {
+		const [sa, pa, aa, ea] = rowOrder(a),
+			[sb, pb, ab, eb] = rowOrder(b);
+		return sa.localeCompare(sb) || pa - pb || aa - ab || ea.localeCompare(eb);
+	});
+}
+
+// Runs that can become this row's baseline: same scope + profile + account + env, not the current baseline, newest first.
+export const baselineCandidates = (runs: Array<TRunIndexEntry>, row: TBaselineRow) =>
+	newestFirst(runs.filter(r => entryKey(r) === row.key && r.buildId !== row.baseline?.buildId));
+
+export function baselineSummary(b: TBaseline) {
+	const slowest = b.endpoints.reduce<TBaseline['endpoints'][number] | undefined>(
+		(a, e) => (!a || e.p95 > a.p95 ? e : a),
+		undefined
+	);
+	return { screenP95: Math.max(0, ...b.screens.map(s => s.p95)), slowest };
+}
+
+// Why checkRun calls a run heavy, in the words the dialog shows.
+export function heavyReasons(r: Pick<TStartRunRequest, 'profile' | 'rate' | 'vus'>) {
+	return [
+		r.profile === 'load' && 'The load profile is always heavy.',
+		r.profile === 'rate' &&
+			r.rate > FREE_RATE_MAX &&
+			`${r.rate}/min is above the ${FREE_RATE_MAX}/min limit.`
+	].filter((s): s is string => !!s);
+}
+
+// "a, b,,a " -> ['a', 'b']: the setup screen's comma-separated list of the pipeline's env values.
+export const parseEnvironments = (text: string) => [
+	...new Set(
+		text
+			.split(',')
+			.map(s => s.trim())
+			.filter(Boolean)
+	)
+];
+
+// What Start run offers: the configured environments, else the ones the indexed runs ran in.
+export function startEnvironments(
+	configured: Array<string> | undefined,
+	runs: Array<TRunIndexEntry>
+): Array<string> {
+	if (configured?.length) {
+		return configured;
+	}
+	return [...new Set(runs.map(r => r.env).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
