@@ -346,3 +346,52 @@ export function testCatalog(testsDir: string, paths: Array<string>): TTestCatalo
 // The folder holding the pipeline YAML, as a repo path: 'loadtests/azure-pipelines.yml' -> '/loadtests'.
 export const yamlDir = (yamlFilename: string): string =>
 	`/${yamlFilename.replace(/^\/+/, '')}`.replace(/\/[^/]*$/, '');
+
+const clean = (s: string) =>
+	s
+		.replace(/\s+#.*$/, '')
+		.trim()
+		.replace(/^(['"])(.*)\1$/, '$2');
+const indent = (line: string) => line.search(/\S/);
+const until = (xs: Array<string>, stop: (line: string) => boolean) => {
+	const i = xs.findIndex(stop);
+	return i < 0 ? xs : xs.slice(0, i);
+};
+
+// The values listed for the pipeline YAML's top-level `env` parameter (block or flow list); empty when it lists none.
+// ponytail: a line scan, not a YAML parser; parameters from templates or anchors are not followed.
+export function envValues(yaml: string): Array<string> {
+	const lines = yaml.split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#'));
+	const start = lines.findIndex(l => /^parameters:\s*$/.test(l));
+	if (start < 0) {
+		return [];
+	}
+	const params = until(lines.slice(start + 1), l => indent(l) === 0 && !l.startsWith('-'));
+	const item = params.findIndex(l => clean(/^\s*-\s+name:(.*)$/.exec(l)?.[1] ?? '') === 'env');
+	if (item < 0) {
+		return [];
+	}
+	const itemIndent = indent(params[item]);
+	const fields = until(params.slice(item + 1), l => indent(l) <= itemIndent);
+	const at = fields.findIndex(l => /^\s*values:/.test(l));
+	if (at < 0) {
+		return [];
+	}
+	const inline = clean(fields[at].replace(/^\s*values:/, ''));
+	if (inline.startsWith('[')) {
+		return inline
+			.replaceAll(/^\[|\]$/g, '')
+			.split(',')
+			.map(clean)
+			.filter(Boolean);
+	}
+	const values: Array<string> = [];
+	for (const line of fields.slice(at + 1)) {
+		const match = /^\s*-\s+(.*)$/.exec(line);
+		if (!match || indent(line) < indent(fields[at])) {
+			break;
+		}
+		values.push(clean(match[1]));
+	}
+	return values.filter(Boolean);
+}

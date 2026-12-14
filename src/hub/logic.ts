@@ -254,16 +254,6 @@ export function heavyReasons(r: Pick<TStartRunRequest, 'profile' | 'rate' | 'vus
 	].filter((s): s is string => !!s);
 }
 
-// "a, b,,a " -> ['a', 'b']: the setup screen's comma-separated list of the pipeline's env values.
-export const parseEnvironments = (text: string) => [
-	...new Set(
-		text
-			.split(',')
-			.map(s => s.trim())
-			.filter(Boolean)
-	)
-];
-
 // What Start run offers: the configured environments, else the ones the indexed runs ran in.
 export function startEnvironments(
 	configured: Array<string> | undefined,
@@ -273,4 +263,51 @@ export function startEnvironments(
 		return configured;
 	}
 	return [...new Set(runs.map(r => r.env).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+// Per environment or scope (keyOf): how many pipeline runs (builds) it has and when the newest one started.
+export function runStats(
+	runs: Array<TRunIndexEntry>,
+	keyOf: (r: TRunIndexEntry) => string
+): Map<string, { count: number; last: string }> {
+	const builds = new Map<string, Map<number, string>>();
+	for (const r of runs) {
+		const byBuild = builds.get(keyOf(r)) ?? new Map<number, string>();
+		byBuild.set(r.buildId, r.startedAt);
+		builds.set(keyOf(r), byBuild);
+	}
+	return new Map(
+		[...builds].map(([env, byBuild]) => [
+			env,
+			{ count: byBuild.size, last: [...byBuild.values()].sort().at(-1) ?? '' }
+		])
+	);
+}
+
+// Which YAML values start checked: the saved ones that are still listed, or all of them when none were saved.
+export const defaultChecked = (saved: Array<string> | undefined, values: Array<string>) =>
+	saved?.length ? values.filter(v => saved.includes(v)) : values;
+
+// The settings' unsaved-change line: names a single change, counts several, undefined when nothing changed.
+export function changeNote({
+	current,
+	pipeline,
+	saved
+}: {
+	current: Array<string>;
+	pipeline?: string;
+	saved: Array<string>;
+}): string | undefined {
+	if (pipeline) {
+		return `Switches the hub to ${pipeline}`;
+	}
+	const added = current.filter(e => !saved.includes(e));
+	const removed = saved.filter(e => !current.includes(e));
+	if (added.length + removed.length > 1) {
+		return `${added.length + removed.length} changes not saved`;
+	}
+	if (added[0]) {
+		return `${added[0]} will be offered`;
+	}
+	return removed[0] && `${removed[0]} will no longer be offered`;
 }

@@ -2,7 +2,10 @@ export const generateConfigQueryKey = () => ['config'] as const;
 export const generateRouteQueryKey = () => ['route'] as const;
 export const generateCurrentBuildIdQueryKey = () => ['currentBuildId'] as const;
 export const generatePipelinesQueryKey = () => ['pipelines'] as const;
-export const generateTestsQueryKey = () => ['tests'] as const;
+export const generateEnvironmentsQueryKey = (definitionId: number | undefined) =>
+	['environments', definitionId] as const;
+export const generateTestsQueryKey = (definitionId: number | undefined) =>
+	['tests', definitionId] as const;
 export const generateCanQueueQueryKey = () => ['canQueue'] as const;
 export const generateRunsQueryKey = () => ['runs'] as const;
 export const generateBaselinesQueryKey = () => ['baselines'] as const;

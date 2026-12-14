@@ -1,6 +1,6 @@
 {
 	"name": "azure-load-testing-extension",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"private": true,
 	"description": "k6 load tests in Azure DevOps: a Load test tab on each run and a Load tests hub",
 	"type": "module",

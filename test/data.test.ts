@@ -13,6 +13,7 @@ import {
 	toBuildInfo,
 	toIndexEntries,
 	toResults,
+	envValues,
 	yamlDir
 } from '../src/ado/map.ts';
 import type { TAdoBuild, TBuildInfo, TK6Summary } from '../src/ado/map.types.ts';
@@ -468,4 +469,35 @@ test('the repo tests folder splits into screens and workflows by the run.mjs con
 		]),
 		{ screens: ['dashboard', 'quotes'], workflows: ['quote-to-save'] }
 	);
+});
+
+test('envValues reads the env parameter values from the pipeline YAML', () => {
+	const block = [
+		'trigger: none',
+		'parameters:',
+		'  - name: scope',
+		'    values: [dashboard]',
+		"  - name: 'env' # where to run",
+		'    type: string',
+		'    values:',
+		'      - uat',
+		'      - "staging" # shared',
+		'  - name: profile',
+		'    values: [smoke]',
+		'jobs:',
+		'  - job: run',
+		'    variables:',
+		'      - name: env',
+		'        values: [nope]'
+	].join('\r\n');
+	assert.deepEqual(envValues(block), ['uat', 'staging']);
+	assert.deepEqual(envValues('parameters:\n- name: env\n  values: [ uat, "prod" ]\n'), [
+		'uat',
+		'prod'
+	]);
+	assert.deepEqual(envValues('parameters:\n- name: env\n  values:\n  - uat\n  default: uat\n'), [
+		'uat'
+	]);
+	assert.deepEqual(envValues('parameters:\n- name: env\n  type: string\n'), []);
+	assert.deepEqual(envValues('jobs: []\n'), []);
 });

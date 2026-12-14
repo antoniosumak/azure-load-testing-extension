@@ -26,6 +26,7 @@ import type {
 } from '../shared/contract.types.ts';
 import {
 	attempt,
+	envValues,
 	isMissingDoc,
 	newestFirst,
 	pool,
@@ -45,7 +46,7 @@ import type {
 	TIndexInput,
 	TTestCatalog
 } from './ado/map.types.ts';
-import type { TConfig } from './data.types.ts';
+import type { TConfig, TPipelineEnvironments } from './data.types.ts';
 
 // ponytail: hand-written shapes of the few services used, as in azure-guided-pr, instead of azure-devops-extension-api.
 interface TNav {
@@ -322,28 +323,58 @@ export async function listPipelines(): Promise<Array<{ id: number; name: string 
 	return value.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// The k6 tests on the configured pipeline's default branch, next to its YAML (<dir>/tests/**/*.k6.ts).
-export async function listTests(): Promise<TTestCatalog> {
-	const { definitionId } = await getConfig();
-	if (!definitionId) {
-		return { screens: [], workflows: [] };
-	}
+// The pipeline's YAML file and the default branch it is read from.
+async function pipelineSource(definitionId: number) {
 	const p = await project();
 	const def = await api<{
+		_links: { web: { href: string } };
 		process: { yamlFilename?: string };
-		repository: { defaultBranch?: string; id: string };
+		repository: { defaultBranch?: string; id: string; url: string };
 	}>(`${p}/_apis/build/definitions/${definitionId}?api-version=7.1`);
-	const testsDir = `${yamlDir(def.process.yamlFilename ?? '')}/tests`;
 	const branch = (def.repository.defaultBranch ?? 'refs/heads/main').replace(/^refs\/heads\//, '');
+	const yamlFilename = def.process.yamlFilename ?? '';
+	return {
+		at: `versionDescriptor.versionType=branch&versionDescriptor.version=${enc(branch)}&api-version=7.1`,
+		branch,
+		fileUrl: `${def.repository.url}?path=${enc(`/${yamlFilename.replace(/^\/+/, '')}`)}&version=GB${enc(branch)}`,
+		pipelineUrl: def._links.web.href,
+		repo: `${p}/_apis/git/repositories/${def.repository.id}`,
+		yamlFilename
+	};
+}
+
+// The k6 tests on the pipeline's default branch, next to its YAML (<dir>/tests/**/*.k6.ts).
+export async function listTests(definitionId: number): Promise<TTestCatalog> {
+	const { at, repo, yamlFilename } = await pipelineSource(definitionId);
+	const testsDir = `${yamlDir(yamlFilename)}/tests`;
 	const items = await unless404(
 		api<{ value: Array<{ isFolder?: boolean; path: string }> }>(
-			`${p}/_apis/git/repositories/${def.repository.id}/items?scopePath=${enc(testsDir)}&recursionLevel=Full&versionDescriptor.versionType=branch&versionDescriptor.version=${enc(branch)}&api-version=7.1`
+			`${repo}/items?scopePath=${enc(testsDir)}&recursionLevel=Full&${at}`
 		)
 	);
 	return testCatalog(
 		testsDir,
 		(items?.value ?? []).filter(i => !i.isFolder).map(i => i.path)
 	);
+}
+
+// The values of the pipeline's env parameter, as listed in its YAML on the default branch, and where they come from.
+// readError is the HTTP status when the YAML file itself could not be read.
+export async function listEnvironments(definitionId: number): Promise<TPipelineEnvironments> {
+	const { at, branch, fileUrl, pipelineUrl, repo, yamlFilename } =
+		await pipelineSource(definitionId);
+	const source = { branch, fileUrl, pipelineUrl, yamlFilename };
+	try {
+		const file = await api<{ content?: string }>(
+			`${repo}/items?path=${enc(yamlFilename)}&includeContent=true&$format=json&${at}`
+		);
+		return { ...source, environments: envValues(file.content ?? '') };
+	} catch (error) {
+		if (error instanceof HttpError) {
+			return { ...source, environments: [], readError: error.status };
+		}
+		throw error;
+	}
 }
 
 // Queues the configured pipeline on its default branch with the request as template parameters. The pipeline tags confirmed heavy runs itself.

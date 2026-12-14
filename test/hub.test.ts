@@ -3,11 +3,14 @@ import {
 	baselineCandidates,
 	baselineRows,
 	baselineSummary,
+	changeNote,
 	chartGeometry,
+	defaultChecked,
 	defaultEndpoint,
 	endpointNames,
 	filterOptions,
 	heavyReasons,
+	runStats,
 	filterRuns,
 	fmtMs,
 	fmtPct,
@@ -264,4 +267,39 @@ test("heavyReasons: matches checkRun's heavy rule", () => {
 	assert.deepEqual(heavyReasons({ profile: 'load', rate: 12, vus: 50 }), [
 		'The load profile is always heavy.'
 	]);
+});
+
+test('runStats counts builds per key and keeps the newest start', () => {
+	const stats = runStats(
+		[
+			run({ buildId: 1, startedAt: '2026-12-01T10:00:00Z' }),
+			run({ account: 'agent', buildId: 1, startedAt: '2026-12-01T10:00:00Z' }),
+			run({ buildId: 2, startedAt: '2026-12-11T10:00:00Z' }),
+			run({ buildId: 3, env: 'staging', startedAt: '2026-11-27T10:00:00Z' })
+		],
+		r => r.env
+	);
+	assert.deepEqual(stats.get('uat'), { count: 2, last: '2026-12-11T10:00:00Z' });
+	assert.deepEqual(stats.get('staging'), { count: 1, last: '2026-11-27T10:00:00Z' });
+	assert.equal(stats.get('prod'), undefined);
+});
+
+test('settings check the saved environments still in the YAML, else all of them', () => {
+	assert.deepEqual(defaultChecked(['uat', 'gone'], ['uat', 'staging']), ['uat']);
+	assert.deepEqual(defaultChecked(undefined, ['uat', 'staging']), ['uat', 'staging']);
+	assert.deepEqual(defaultChecked([], ['uat']), ['uat']);
+});
+
+test('changeNote names one change, counts several, and leads with a pipeline switch', () => {
+	assert.equal(
+		changeNote({ current: ['uat'], saved: ['uat', 'prod'] }),
+		'prod will no longer be offered'
+	);
+	assert.equal(changeNote({ current: ['uat', 'qa'], saved: ['uat'] }), 'qa will be offered');
+	assert.equal(changeNote({ current: ['qa'], saved: ['uat'] }), '2 changes not saved');
+	assert.equal(changeNote({ current: ['uat'], saved: ['uat'] }), undefined);
+	assert.equal(
+		changeNote({ current: ['uat'], pipeline: 'nightly', saved: ['uat'] }),
+		'Switches the hub to nightly'
+	);
 });

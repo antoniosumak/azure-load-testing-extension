@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import {
@@ -15,8 +15,9 @@ import {
 import type { TAccount, TProfile, TScopeKind } from '../../shared/contract.types.ts';
 import { generateRunsQueryKey, generateTestsQueryKey } from '../data.queryKeys.ts';
 import { currentUser, listTests, queueRun } from '../data.ts';
+import type { TConfig } from '../data.types.ts';
 import { Button } from '../ui/controls.tsx';
-import { ACCOUNT_LABEL, heavyReasons } from './logic.ts';
+import { ACCOUNT_LABEL, defaultChecked, heavyReasons } from './logic.ts';
 import { Dialog } from './parts.tsx';
 
 function Segmented<T extends string>({
@@ -90,10 +91,12 @@ function NumberField({
 }
 
 export function StartRun({
+	config,
 	environments,
 	onClose,
 	onQueued
 }: {
+	config: TConfig;
 	environments: Array<string>;
 	onClose: () => void;
 	onQueued: (buildId: number) => void;
@@ -106,7 +109,11 @@ export function StartRun({
 	const [rate, setRate] = useState('12');
 	const [vus, setVus] = useState('10');
 	const [windowAgreed, setWindowAgreed] = useState(false);
-	const tests = useQuery({ queryFn: listTests, queryKey: generateTestsQueryKey() });
+	const { definitionId } = config;
+	const tests = useQuery({
+		queryFn: definitionId === undefined ? skipToken : () => listTests(definitionId),
+		queryKey: generateTestsQueryKey(definitionId)
+	});
 	const queryClient = useQueryClient();
 	const queue = useMutation({
 		mutationFn: queueRun,
@@ -117,7 +124,11 @@ export function StartRun({
 	});
 
 	const needsTarget = kind === 'screen' || kind === 'workflow';
-	const names = kind === 'workflow' ? tests.data?.workflows : tests.data?.screens;
+	const names =
+		tests.data &&
+		(kind === 'workflow'
+			? defaultChecked(config.workflows, tests.data.workflows)
+			: defaultChecked(config.screens, tests.data.screens));
 	const picked = names?.includes(target) ? target : (names?.[0] ?? '');
 	const scope = needsTarget ? `${kind}:${picked}` : kind;
 	const env = environments.includes(pickedEnv) ? pickedEnv : (environments[0] ?? '');
@@ -186,7 +197,9 @@ export function StartRun({
 							{tests.isPending && 'Loading tests from the repo...'}
 							{tests.isError && `Could not list the tests in the repo: ${tests.error.message}`}
 							{tests.isSuccess &&
-								`No ${kind === 'screen' ? 'screen tests (tests/*.k6.ts)' : 'workflow tests (tests/workflows/*.k6.ts)'} on the pipeline's default branch.`}
+								(tests.data[kind === 'screen' ? 'screens' : 'workflows'].length
+									? `No ${kind} is checked in Settings.`
+									: `No ${kind === 'screen' ? 'screen tests (tests/*.k6.ts)' : 'workflow tests (tests/workflows/*.k6.ts)'} on the pipeline's default branch.`)}
 						</span>
 					)}
 				</label>
