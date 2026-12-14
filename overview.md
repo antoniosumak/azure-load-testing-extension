@@ -34,5 +34,7 @@ by more than 1 point.
    `env`, `scope`, `target`, `profile`, `accounts`, `rate`, `vus` and `heavyConfirmed`.
 2. Keep the k6 tests next to the pipeline YAML: screens as `tests/<name>.k6.ts`, workflows as
    `tests/workflows/<name>.k6.ts`. Start run lists them from the pipeline's default branch.
-3. Open **Pipelines > Load tests**, pick the load-test pipeline and list its environments (the
-   values of its `env` parameter).
+3. Open **Pipelines > Load tests**, pick the load-test pipeline and check the environments Start run
+   offers. The hub lists the `values:` of the pipeline YAML's `env` parameter. **Settings** in the
+   hub header changes the pipeline later and picks which environments, screens and workflows Start
+   run offers.

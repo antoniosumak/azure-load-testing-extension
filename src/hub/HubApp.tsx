@@ -1,31 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import {
 	generateBaselinesQueryKey,
 	generateCanQueueQueryKey,
 	generateConfigQueryKey,
-	generatePipelinesQueryKey,
 	generateRouteQueryKey,
 	generateRunsQueryKey
 } from '../data.queryKeys.ts';
-import {
-	canQueue,
-	getConfig,
-	listBaselines,
-	listPipelines,
-	listRuns,
-	readRoute,
-	setConfig,
-	writeRoute
-} from '../data.ts';
+import { canQueue, getConfig, listBaselines, listRuns, readRoute, writeRoute } from '../data.ts';
 import type { TConfig } from '../data.types.ts';
 import { Button } from '../ui/controls.tsx';
 import { RunView } from '../ui/RunView.tsx';
 import { Baselines } from './Baselines.tsx';
 import type { TOpen } from './HubApp.types.ts';
-import { parseEnvironments, startEnvironments } from './logic.ts';
+import { startEnvironments } from './logic.ts';
 import { Runs } from './Runs.tsx';
+import { SettingsForm } from './Settings.tsx';
 import { StartRun } from './StartRun.tsx';
 import { Trends } from './Trends.tsx';
 
@@ -87,18 +78,18 @@ export function HubApp() {
 		const entry = runs.data?.find(r => r.buildId === runId);
 		return (
 			<div className="flex flex-col gap-4 px-8 pt-5 pb-10">
-				<nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px]">
-					<button className="text-accent hover:underline" onClick={() => go('')} type="button">
-						Load tests
-					</button>
-					<span aria-hidden className="text-faint">
-						›
-					</span>
-					<span aria-current="page" className="tabular font-semibold">
-						#{entry?.buildNumber ?? runId}
-					</span>
-				</nav>
+				<Breadcrumb current={`#${entry?.buildNumber ?? runId}`} onBack={() => go('')} />
 				<RunView buildId={runId} inHub />
+			</div>
+		);
+	}
+
+	if (route.has('settings')) {
+		return (
+			<div className="flex flex-col gap-4 px-8 pt-5 pb-10">
+				<Breadcrumb current="Settings" onBack={() => go('')} />
+				<h1 className="m-0 text-[22px] font-semibold">Settings</h1>
+				<SettingsForm onDone={() => go('')} runs={runs.data ?? []} saved={config.data} />
 			</div>
 		);
 	}
@@ -141,6 +132,7 @@ export function HubApp() {
 				<h1 className="m-0 text-[22px] font-semibold">Load tests</h1>
 				<div className="flex items-center gap-3">
 					{queueBlock && <span className="text-muted text-xs">{queueBlock}</span>}
+					<Button onClick={() => go('settings')}>⚙ Settings</Button>
 					<Button disabled={!!queueBlock} onClick={() => setStarting(true)} primary>
 						▷ Start run
 					</Button>
@@ -169,6 +161,7 @@ export function HubApp() {
 			</div>
 			{starting && (
 				<StartRun
+					config={config.data}
 					environments={startEnvironments(config.data.environments, runs.data ?? [])}
 					onClose={() => setStarting(false)}
 					onQueued={buildId => {
@@ -182,77 +175,30 @@ export function HubApp() {
 }
 
 function Setup({ saved }: { saved: TConfig }) {
-	const queryClient = useQueryClient();
-	const pipelines = useQuery({ queryFn: listPipelines, queryKey: generatePipelinesQueryKey() });
-	const [pick, setPick] = useState(0);
-	const [environments, setEnvironments] = useState(saved.environments?.join(', ') ?? '');
-	const save = useMutation({
-		mutationFn: setConfig,
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: generateConfigQueryKey() })
-	});
-
 	return (
-		<section className="flex max-w-[560px] flex-col gap-4 px-8 pt-6 pb-10">
+		<section className="flex flex-col gap-4 px-8 pt-6 pb-10">
 			<h1 className="m-0 text-[22px] font-semibold">Set up Load tests</h1>
-			<p className="text-muted m-0 text-[13px] leading-[1.5]">
+			<p className="text-muted m-0 max-w-[592px] text-[13px] leading-[1.5]">
 				Pick the pipeline that runs the k6 load tests. The hub lists its runs, and Start run queues
-				it. You only do this once for the project.
+				it. You only do this once for the project; Settings changes it later.
 			</p>
-			{pipelines.isPending && <p className="text-muted m-0">Loading pipelines...</p>}
-			{pipelines.isError && (
-				<p className="text-risk m-0">Could not list the pipelines: {pipelines.error.message}</p>
-			)}
-			{pipelines.isSuccess && (
-				<label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-					Load test pipeline
-					<select
-						className="border-line-strong bg-card h-8 rounded-[2px] border px-2 font-normal"
-						onChange={e => setPick(Number(e.target.value))}
-						value={pick}
-					>
-						<option disabled value={0}>
-							Choose a pipeline
-						</option>
-						{pipelines.data.map(p => (
-							<option key={p.id} value={p.id}>
-								{p.name}
-							</option>
-						))}
-					</select>
-				</label>
-			)}
-			<label className="flex flex-col gap-1.5 text-[13px] font-semibold">
-				Environments
-				<input
-					className="border-line-strong bg-card h-8 rounded-[2px] border px-2 font-normal"
-					onChange={e => setEnvironments(e.target.value)}
-					placeholder="e.g. uat, staging"
-					value={environments}
-				/>
-				<span className="text-muted text-xs font-normal">
-					Comma-separated values of the pipeline&apos;s env parameter. Start run offers these.
-				</span>
-			</label>
-			{save.isError && (
-				<p className="text-risk m-0 text-[13px]" role="alert">
-					Could not save: {save.error.message}
-				</p>
-			)}
-			<div>
-				<Button
-					disabled={!pick || save.isPending}
-					onClick={() =>
-						save.mutate({
-							...saved,
-							definitionId: pick,
-							environments: parseEnvironments(environments)
-						})
-					}
-					primary
-				>
-					{save.isPending ? 'Saving...' : 'Save'}
-				</Button>
-			</div>
+			<SettingsForm runs={[]} saved={saved} />
 		</section>
+	);
+}
+
+function Breadcrumb({ current, onBack }: { current: string; onBack: () => void }) {
+	return (
+		<nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px]">
+			<button className="text-accent hover:underline" onClick={onBack} type="button">
+				Load tests
+			</button>
+			<span aria-hidden className="text-faint">
+				›
+			</span>
+			<span aria-current="page" className="tabular font-semibold">
+				{current}
+			</span>
+		</nav>
 	);
 }
