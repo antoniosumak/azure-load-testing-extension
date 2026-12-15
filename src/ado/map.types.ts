@@ -45,8 +45,14 @@ export interface TK6Summary {
 		scope?: string; // absent in summaries written before the pipeline passed SCOPE
 		test: string;
 	};
-	metrics: Record<string, { values: TValues }>;
+	metrics: Record<string, { thresholds?: Record<string, { ok: boolean }>; values: TValues }>;
+	root_group?: TK6Group;
 	state: { testRunDurationMs: number };
+}
+
+export interface TK6Group {
+	checks: Array<{ fails: number; name: string; passes: number }>;
+	groups: Array<TK6Group>;
 }
 
 export interface TK6Run {

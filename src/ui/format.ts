@@ -31,6 +31,26 @@ export function fmtDelta(run: number, base: number | undefined): string {
 	return `${d > 0 ? '+' : '−'}${fmtMs(Math.abs(d))}`;
 }
 
+// Relative change, for the Δ column next to the ms delta: "+8%", "−12%", "0%".
+export function fmtDeltaPct(run: number, base: number | undefined): string | undefined {
+	if (!base) {
+		return undefined;
+	}
+	const pct = Math.round(((run - base) / base) * 100);
+	if (pct === 0) {
+		return '0%';
+	}
+	return `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
+}
+
+export const fmtRps = (rps: number) => `${rps < 10 ? rps.toFixed(1) : Math.round(rps)} req/s`;
+
+// "http_req_duration{name:POST Orders}" -> { metric: "http_req_duration", tag: "POST Orders" }.
+export function splitMetric(metric: string): { metric: string; tag?: string } {
+	const m = /^([^{]+)\{[^:]+:(.+)\}$/.exec(metric);
+	return m ? { metric: m[1], tag: m[2] } : { metric };
+}
+
 export const fmtPct = (pct: number) => `${pct.toFixed(1)}%`;
 export const fmtCount = (n: number) => n.toLocaleString('en-US');
 export const fmtWhen = (iso: string) =>

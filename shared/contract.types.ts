@@ -23,6 +23,8 @@ export interface TScreenMetrics {
 }
 
 export interface TLoadTestResult {
+	// checks and thresholds are optional: results converted before 0.5.0 (stored baselines) lack them.
+	checks?: Array<TCheck>;
 	endpoints: Array<TEndpointMetrics>;
 	meta: {
 		account: TAccount;
@@ -36,8 +38,38 @@ export interface TLoadTestResult {
 		startedAt: string; // ISO
 	};
 	screens: Array<TScreenMetrics>;
-	totals: { failed: number; requests: number; timeouts: number };
+	thresholds?: Array<TThreshold>;
+	totals: {
+		failed: number;
+		peakVus?: number;
+		requests: number;
+		rps?: number; // achieved throughput, requests per second
+		timeouts: number;
+		ttfbP95?: number; // ms, k6 http_req_waiting
+	};
 	version: 1;
+}
+
+// A k6 threshold as the script declared it, e.g. metric "http_req_duration{name:POST Orders}", condition "p(95)<2000".
+export interface TThreshold {
+	condition: string;
+	metric: string;
+	ok: boolean;
+	test?: string; // set when the run merges several tests
+}
+
+export interface TCheck {
+	fails: number;
+	name: string;
+	passes: number;
+}
+
+// A free-text note on one pipeline run, shared by the project.
+export interface TRunNote {
+	id: string; // the build id: a note belongs to the whole pipeline run
+	setAt: string;
+	setBy: string;
+	text: string;
 }
 
 export type TRowStatus = 'ok' | 'regressed' | 'failing' | 'new';
@@ -70,14 +102,17 @@ export interface TRunIndexEntry {
 	failPct: number;
 	heavy: boolean;
 	id: string; // `${buildId}.${resultKey}`
+	peakVus?: number;
 	profile: TProfile;
 	requestedBy: string;
 	requests: number;
+	rps?: number;
 	scope: string;
 	screenP95: number;
 	slowest?: { name: string; p95: number };
 	startedAt: string;
 	status: TRunStatus;
+	thresholdsFailed?: number;
 }
 
 export interface TBaselineRef {

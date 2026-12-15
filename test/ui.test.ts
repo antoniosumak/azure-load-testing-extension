@@ -5,7 +5,9 @@ import {
 	endpointRows,
 	endpointsOfScreen,
 	fmtDelta,
+	fmtDeltaPct,
 	fmtMs,
+	splitMetric,
 	fmtTick,
 	resultLabel,
 	scaleOf,
@@ -121,4 +123,16 @@ test('picker: account first, then profile order; labels lead with role', () => {
 		['Administrator · smoke', 'Administrator · rate 12/min', 'Agent · rate 12/min']
 	);
 	assert.equal(resultLabel(rate, { withScope: true }), 'Administrator · Dashboard · rate 12/min');
+});
+
+test('delta percent and k6 metric names', () => {
+	assert.equal(fmtDeltaPct(2310, 1840), '+26%');
+	assert.equal(fmtDeltaPct(1830, 1840), '−1%');
+	assert.equal(fmtDeltaPct(1840, 1840), '0%');
+	assert.equal(fmtDeltaPct(5, undefined), undefined);
+	assert.deepEqual(splitMetric('http_req_duration{name:POST Orders}'), {
+		metric: 'http_req_duration',
+		tag: 'POST Orders'
+	});
+	assert.deepEqual(splitMetric('http_req_failed'), { metric: 'http_req_failed' });
 });

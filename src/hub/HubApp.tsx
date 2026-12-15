@@ -115,7 +115,7 @@ export function HubApp() {
 			return <Runs open={open} runs={runs.data} />;
 		}
 		if (pivot === 'trends') {
-			return <Trends open={open} runs={runs.data} />;
+			return <Trends baselines={baselines.data ?? []} open={open} runs={runs.data} />;
 		}
 		if (baselines.isPending) {
 			return <p className="text-muted">Loading baselines...</p>;

@@ -52,10 +52,11 @@ export function rowStatus(run: TRow, base: TRow | undefined): TRowStatus {
 	return 'ok';
 }
 
+// A failed k6 threshold fails the run whatever the baseline says: it is the test author's own pass mark.
 export function runStatus(result: TLoadTestResult, baseline: TBaseline | undefined): TRunStatus {
 	const base = new Map(baseline?.endpoints.map(e => [epKey(e), e]));
 	const statuses = result.endpoints.map(e => rowStatus(e, base.get(epKey(e))));
-	if (statuses.includes('failing')) {
+	if (statuses.includes('failing') || failedThresholds(result).length) {
 		return 'failing';
 	}
 	if (!baseline) {
@@ -73,6 +74,8 @@ export const slowest = (r: TLoadTestResult) =>
 		undefined
 	);
 export const screenP95 = (r: TLoadTestResult) => Math.max(0, ...r.screens.map(s => s.p95));
+export const failedThresholds = (r: Pick<TLoadTestResult, 'thresholds'>) =>
+	(r.thresholds ?? []).filter(t => !t.ok);
 export const failPct = (r: TLoadTestResult) =>
 	r.totals.requests ? (r.totals.failed / r.totals.requests) * 100 : 0;
 
@@ -110,3 +113,4 @@ export function checkRun(r: TStartRunRequest): TRunCheck {
 export const RUNS_COLLECTION = 'runs';
 export const BASELINES_COLLECTION = 'baselines';
 export const CONFIG_COLLECTION = 'config';
+export const NOTES_COLLECTION = 'notes';

@@ -196,7 +196,19 @@ test('a multi-test scope merges its tests into one result', () => {
 		'a.rate.2026-12-11-10-15-36/report.html',
 		'b.rate.2026-12-11-10-15-36/report.html'
 	]);
-	assert.deepEqual(r.totals, { failed: 0, requests: 7480, timeouts: 0 });
+	assert.deepEqual(r.totals, {
+		failed: 0,
+		peakVus: 48,
+		requests: 7480,
+		rps: 17.81,
+		timeouts: 0,
+		ttfbP95: 604.5
+	});
+	// Each test keeps its own thresholds, tagged with the test; same-named checks add up.
+	assert.equal(r.thresholds?.length, 8);
+	assert.deepEqual(new Set(r.thresholds?.map(t => t.test)), new Set(['a', 'b']));
+	assert.equal(r.checks?.length, 31);
+	assert.equal(r.checks?.[0].passes, rate.checks![0].passes * 2);
 	assert.equal(r.endpoints.length, 64);
 	assert.deepEqual(new Set(r.endpoints.map(e => e.screen)), new Set(['a', 'b']));
 	assert.equal(r.screens.length, 2);
@@ -500,4 +512,29 @@ test('envValues reads the env parameter values from the pipeline YAML', () => {
 	]);
 	assert.deepEqual(envValues('parameters:\n- name: env\n  type: string\n'), []);
 	assert.deepEqual(envValues('jobs: []\n'), []);
+});
+
+test('placeholder thresholds (max>=0, rate>=0) are dropped; a failed one fails the run', () => {
+	const [r] = toResults([{ dir: RATE_DIR, hasReport: true, summary: rateSummary }]);
+	assert.ok(r.thresholds?.every(t => !/>=0$/.test(t.condition)));
+	const failing = structuredClone(rateSummary);
+	failing.metrics.http_req_duration.thresholds = { 'p(95)<2000': { ok: false } };
+	const [f] = toResults([{ dir: RATE_DIR, hasReport: true, summary: failing }]);
+	const info: TBuildInfo = {
+		buildNumber: '1',
+		definitionId: 1,
+		heavy: false,
+		id: 1,
+		requestedBy: 'x',
+		startedAt: '',
+		status: 'completed',
+		webUrl: ''
+	};
+	const [entry] = toIndexEntries({ baselines: new Map(), build: info, results: [f] });
+	assert.equal(entry.status, 'failing');
+	assert.equal(entry.thresholdsFailed, 1);
+	assert.equal(
+		toIndexEntries({ baselines: new Map(), build: info, results: [r] })[0].status,
+		'no-baseline'
+	);
 });

@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 
 import {
 	FAIL_TOLERANCE_PT,
+	failedThresholds,
 	resultKey,
 	scopeLabel,
 	screenP95,
@@ -10,14 +11,18 @@ import {
 	failPct
 } from '../../shared/contract.ts';
 import type {
+	TCheck,
 	TEndpointMetrics,
 	TLoadTestResult,
 	TRowStatus,
-	TScreenMetrics
+	TScreenMetrics,
+	TThreshold
 } from '../../shared/contract.types.ts';
 import type { TBuildInfo } from '../ado/map.types.ts';
 import {
 	generateBaselinesQueryKey,
+	generateConfigQueryKey,
+	generateNotesQueryKey,
 	generateReportUrlQueryKey,
 	generateResultsQueryKey,
 	generateRunQueryKey,
@@ -25,13 +30,16 @@ import {
 } from '../data.queryKeys.ts';
 import {
 	getBuild,
+	getConfig,
 	indexBuild,
 	listBaselines,
+	listNotes,
 	listRuns,
 	loadResults,
 	navigate,
 	reportUrl,
-	setBaseline
+	setBaseline,
+	setNote
 } from '../data.ts';
 import { Button, StatusChip } from './controls.tsx';
 import {
@@ -39,8 +47,10 @@ import {
 	endpointsOfScreen,
 	fmtCount,
 	fmtDelta,
+	fmtDeltaPct,
 	fmtMs,
 	fmtPct,
+	fmtRps,
 	fmtTick,
 	fmtWhen,
 	profileLabel,
@@ -48,7 +58,8 @@ import {
 	scaleOf,
 	screenRows,
 	shortName,
-	sortResults
+	sortResults,
+	splitMetric
 } from './format.ts';
 import type { TRow } from './format.types.ts';
 
@@ -202,6 +213,12 @@ function ResultView({
 	const busy = promote.isPending;
 	const [screen, setScreen] = useState<string>();
 	const [showAll, setShowAll] = useState(false);
+	const appInsights = useQuery({
+		queryFn: getConfig,
+		queryKey: generateConfigQueryKey(),
+		select: c => c.appInsights?.find(l => l.env === result.meta.env)?.url
+	});
+	const failedTh = failedThresholds(result);
 
 	const base = baseline.data;
 	const isBaseline = base?.buildId === build.id;
@@ -270,6 +287,19 @@ function ResultView({
 			>
 				Replace the baseline #{base.buildNumber} (set by {base.setBy} on {fmtWhen(base.setAt)}) with
 				this run?
+			</Notice>
+		);
+	} else if (failedTh.length) {
+		notice = (
+			<Notice tone="risk">
+				{plural(failedTh.length, 'k6 threshold')} failed, so this run fails ({keyLabel(result)}):{' '}
+				{failedTh
+					.map(t => {
+						const { metric, tag } = splitMetric(t.metric);
+						return `${tag ?? metric} ${t.condition}`;
+					})
+					.join(', ')}
+				.
 			</Notice>
 		);
 	} else if (regressed + failing > 0 && comparison && !self) {
@@ -397,6 +427,14 @@ function ResultView({
 					</div>
 				)}
 				<div className="flex-1" />
+				{appInsights.data && (
+					<Button
+						onClick={() => window.open(appInsights.data, '_blank', 'noopener')}
+						title={`Application Insights for ${result.meta.env}`}
+					>
+						View in App Insights
+					</Button>
+				)}
 				{!isBaseline && baseline.isSuccess && (
 					<Button disabled={busy} onClick={() => (base ? setConfirming(true) : promote.mutate())}>
 						Set as baseline
@@ -437,9 +475,10 @@ function ResultView({
 			<div className="mb-5 flex flex-col gap-2">
 				{notice}
 				{actionError && <Notice tone="risk">{actionError}</Notice>}
+				<RunNote buildId={build.id} />
 			</div>
 
-			<dl className="mb-6 grid grid-cols-5">
+			<dl className="mb-6 grid grid-cols-7">
 				<Kpi
 					label={multiScreen ? 'Slowest screen' : 'Screen p95'}
 					sub={multiScreen ? slowScreen?.name : slowScreen && `p50 ${fmtMs(slowScreen.p50)}`}
@@ -457,8 +496,25 @@ function ResultView({
 					value={fmtCount(result.totals.failed)}
 				/>
 				<Kpi label="Slowest endpoint" sub={slow?.name} value={slow ? fmtMs(slow.p95) : '-'} />
+				<Kpi
+					label="Throughput"
+					sub={result.totals.peakVus ? `peak ${result.totals.peakVus} VUs` : undefined}
+					value={result.totals.rps === undefined ? '-' : fmtRps(result.totals.rps)}
+				/>
+				<Kpi
+					label="TTFB p95"
+					sub="time to first byte"
+					value={result.totals.ttfbP95 === undefined ? '-' : fmtMs(result.totals.ttfbP95)}
+				/>
 				{vsKpi}
 			</dl>
+
+			{!!(result.thresholds?.length || result.checks?.length) && (
+				<div className="mb-6 grid grid-cols-2 gap-6">
+					<ThresholdsPanel thresholds={result.thresholds ?? []} />
+					<ChecksPanel checks={result.checks ?? []} />
+				</div>
+			)}
 
 			{multiScreen && !screen ? (
 				<BarTable
@@ -510,6 +566,200 @@ function ResultView({
 		</Shell>
 	);
 }
+
+// The run's note: one line anyone in the project can set, shown on the run and in Trends.
+function RunNote({ buildId }: { buildId: number }) {
+	const queryClient = useQueryClient();
+	const note = useQuery({
+		queryFn: listNotes,
+		queryKey: generateNotesQueryKey(),
+		select: notes => notes.find(n => n.id === String(buildId))
+	});
+	const [draft, setDraft] = useState<string>();
+	const save = useMutation({
+		mutationFn: (text: string) => setNote(buildId, text),
+		onSuccess: () => {
+			setDraft(undefined);
+			return queryClient.invalidateQueries({ queryKey: generateNotesQueryKey() });
+		}
+	});
+	if (note.isPending) {
+		return null;
+	}
+	if (draft !== undefined) {
+		return (
+			<form
+				className="flex items-center gap-2"
+				onSubmit={e => {
+					e.preventDefault();
+					save.mutate(draft);
+				}}
+			>
+				<input
+					aria-label="Run note"
+					autoFocus
+					className="border-line-strong bg-card h-8 flex-1 rounded-[2px] border px-2 text-[14px]"
+					maxLength={200}
+					onChange={e => setDraft(e.target.value)}
+					placeholder="What was different about this run, e.g. after the DB index deploy"
+					value={draft}
+				/>
+				<Button disabled={save.isPending} primary type="submit">
+					{save.isPending ? 'Saving...' : 'Save note'}
+				</Button>
+				<Button disabled={save.isPending} onClick={() => setDraft(undefined)}>
+					Cancel
+				</Button>
+				{save.isError && <span className="text-risk text-[13px]">{save.error.message}</span>}
+			</form>
+		);
+	}
+	const text = note.data?.text;
+	return (
+		<div className="flex items-center gap-3 text-[14px]">
+			{text ? (
+				<span className="min-w-0 flex-1">
+					<span className="font-semibold">Note:</span> {text}
+					<span className="text-muted text-[13px]">
+						{' '}
+						· {note.data!.setBy}, {fmtWhen(note.data!.setAt)}
+					</span>
+				</span>
+			) : (
+				<span className="text-muted flex-1 text-[13px]">
+					{note.isError ? `Couldn't load the note: ${note.error.message}` : 'No note on this run.'}
+				</span>
+			)}
+			{note.isSuccess && (
+				<button
+					className="text-accent text-[13px] font-semibold hover:underline"
+					onClick={() => setDraft(text ?? '')}
+					type="button"
+				>
+					{text ? 'Edit note' : 'Add note'}
+				</button>
+			)}
+		</div>
+	);
+}
+
+const PANEL = 'border-line rounded-[4px] border';
+const PANEL_HEAD = 'border-line flex items-baseline gap-2 border-b px-4 py-3';
+
+// The k6 thresholds the script declared; one failing fails the run.
+function ThresholdsPanel({ thresholds }: { thresholds: Array<TThreshold> }) {
+	const failed = thresholds.filter(t => !t.ok).length;
+	return (
+		<section className={PANEL}>
+			<div className={PANEL_HEAD}>
+				<h2 className="m-0 flex-1 text-[15px] font-semibold">k6 thresholds</h2>
+				<span className={`text-[13px] ${failed ? 'text-risk font-semibold' : 'text-muted'}`}>
+					{thresholds.length
+						? `${failed ? `${failed} failed` : 'All passed'} · ${thresholds.length} declared`
+						: 'None declared'}
+				</span>
+			</div>
+			{thresholds.length ? (
+				<table className="tabular w-full border-collapse text-[14px]">
+					<tbody>
+						{[...thresholds]
+							.sort((a, b) => Number(a.ok) - Number(b.ok))
+							.map(t => {
+								const { metric, tag } = splitMetric(t.metric);
+								return (
+									<tr
+										className="border-line border-b last:border-b-0"
+										key={`${t.test ?? ''}|${t.metric}|${t.condition}`}
+									>
+										<td className="px-4 py-2">
+											{tag ?? 'All requests'}
+											<span className="text-muted ml-2 font-mono text-[12px]">{metric}</span>
+											{t.test && <span className="text-muted ml-2 text-[12px]">{t.test}</span>}
+										</td>
+										<td className="text-muted px-2 py-2 font-mono text-[13px]">{t.condition}</td>
+										<td className="w-24 px-4 py-2">
+											<Verdict ok={t.ok} />
+										</td>
+									</tr>
+								);
+							})}
+					</tbody>
+				</table>
+			) : (
+				<p className="text-muted m-0 px-4 py-3 text-[13px]">
+					The test declares no thresholds, so only the baseline comparison judges this run.
+				</p>
+			)}
+		</section>
+	);
+}
+
+const CHECK_LIMIT = 8;
+
+// k6 checks: failing ones first, the passing ones folded into a count past the limit.
+function ChecksPanel({ checks }: { checks: Array<TCheck> }) {
+	const [all, setAll] = useState(false);
+	const failing = checks.filter(c => c.fails > 0).length;
+	const shown = all ? checks : checks.slice(0, Math.max(CHECK_LIMIT, failing));
+	return (
+		<section className={PANEL}>
+			<div className={PANEL_HEAD}>
+				<h2 className="m-0 flex-1 text-[15px] font-semibold">k6 checks</h2>
+				<span className={`text-[13px] ${failing ? 'text-risk font-semibold' : 'text-muted'}`}>
+					{checks.length
+						? `${failing ? `${failing} failing` : 'All passed'} · ${checks.length} checks`
+						: 'None'}
+				</span>
+			</div>
+			{checks.length ? (
+				<>
+					<table className="tabular w-full border-collapse text-[14px]">
+						<tbody>
+							{shown.map(c => {
+								const total = c.passes + c.fails;
+								return (
+									<tr className="border-line border-b last:border-b-0" key={c.name}>
+										<td className="px-4 py-2">{c.name}</td>
+										<td className="text-muted px-2 py-2 text-right text-[13px]">
+											{fmtCount(c.passes)} / {fmtCount(total)}
+										</td>
+										<td className="w-24 px-4 py-2">
+											<Verdict ok={c.fails === 0} />
+										</td>
+									</tr>
+								);
+							})}
+						</tbody>
+					</table>
+					{shown.length < checks.length && (
+						<button
+							className="text-accent px-4 py-2.5 text-[13px] font-semibold hover:underline"
+							onClick={() => setAll(true)}
+							type="button"
+						>
+							Show all {checks.length} checks
+						</button>
+					)}
+				</>
+			) : (
+				<p className="text-muted m-0 px-4 py-3 text-[13px]">The test runs no checks.</p>
+			)}
+		</section>
+	);
+}
+
+const Verdict = ({ ok }: { ok: boolean }) =>
+	ok ? (
+		<span className="text-muted flex items-center gap-1 text-[13px]">
+			<CheckIcon />
+			Pass
+		</span>
+	) : (
+		<span className="text-risk flex items-center gap-1 text-[13px] font-semibold">
+			<FailIcon />
+			Fail
+		</span>
+	);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -659,7 +909,7 @@ function BarTable({
 						<th className={`${th} w-20 text-right`}>
 							{comparison?.picked ? `#${comparison.buildNumber}` : 'Baseline'}
 						</th>
-						<th className={`${th} w-20 text-right`}>Δ</th>
+						<th className={`${th} w-32 text-right`}>Δ</th>
 						<th className={`${th} w-32`}>Status</th>
 					</tr>
 				</thead>
@@ -711,6 +961,11 @@ function BarTable({
 									className={`px-2 py-2 text-right whitespace-nowrap ${r.status === 'regressed' ? 'text-risk font-bold' : 'text-muted'}`}
 								>
 									{self ? '-' : fmtDelta(r.item.p95, r.base?.p95)}
+									{!self && fmtDeltaPct(r.item.p95, r.base?.p95) && (
+										<span className="ml-1.5 text-[12px] font-normal">
+											{fmtDeltaPct(r.item.p95, r.base?.p95)}
+										</span>
+									)}
 								</td>
 								<td className="px-2 py-2">
 									<RowStatusCell hasComparison={!!comparison} status={r.status} />

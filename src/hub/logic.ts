@@ -1,5 +1,6 @@
 import {
 	ACCOUNTS,
+	epKey,
 	FREE_RATE_MAX,
 	PROFILES,
 	resultKey,
@@ -103,6 +104,7 @@ export const METRICS: Array<{ id: TMetric; label: string }> = [
 	{ id: 'endpoint', label: 'Endpoint p95' },
 	{ id: 'screen', label: 'Screen p95' },
 	{ id: 'fail', label: 'Fail rate' },
+	{ id: 'rps', label: 'Throughput' },
 	{ id: 'requests', label: 'Requests' }
 ];
 export const isP95 = (m: TMetric) => m === 'endpoint' || m === 'screen';
@@ -113,6 +115,9 @@ export function fmtMetric(m: TMetric, v: number): string {
 	if (m === 'fail') {
 		return fmtPct(v);
 	}
+	if (m === 'rps') {
+		return `${v < 10 ? v.toFixed(1) : Math.round(v)} req/s`;
+	}
 	return fmtCount(v);
 }
 
@@ -122,6 +127,9 @@ function metricValue(r: TRunIndexEntry, { endpoint, metric }: TSeriesOf): number
 	}
 	if (metric === 'screen') {
 		return r.screenP95;
+	}
+	if (metric === 'rps') {
+		return r.rps;
 	}
 	return metric === 'fail' ? r.failPct : r.requests;
 }
@@ -186,6 +194,52 @@ export function chartGeometry(values: Array<number>, { box, yTop }: { box: TBox;
 		? `${line} L${xs.at(-1)!.toFixed(1)},${box.bottom} L${xs[0].toFixed(1)},${box.bottom} Z`
 		: '';
 	return { area, line, step: step || box.right - box.left, xs, y, ys };
+}
+
+export const RANGE_RUNS = 10;
+const RANGE_MIN_RUNS = 5;
+
+function quantile(sorted: Array<number>, q: number) {
+	const at = (sorted.length - 1) * q;
+	const lo = Math.floor(at);
+	return sorted[lo] + (sorted[Math.ceil(at)] - sorted[lo]) * (at - lo);
+}
+
+// The normal range of a p95 series: the middle half of the last RANGE_RUNS values, widened by one IQR each side for
+// run-to-run noise. Undefined below RANGE_MIN_RUNS runs, where a spread says nothing.
+// ponytail: shown on Trends only; run verdicts keep the pipeline's fixed tolerance (compare.mjs) so both agree.
+export function normalRange(values: Array<number>): { high: number; low: number } | undefined {
+	const last = values.slice(-RANGE_RUNS).sort((a, b) => a - b);
+	if (last.length < RANGE_MIN_RUNS) {
+		return undefined;
+	}
+	const q1 = quantile(last, 0.25),
+		q3 = quantile(last, 0.75);
+	return { high: q3 + (q3 - q1), low: Math.max(0, q1 - (q3 - q1)) };
+}
+
+// The baseline's value for a series, when every shown run shares one scope/profile/account/env.
+export function baselineValue({
+	baselines,
+	endpoint,
+	metric,
+	runs
+}: TSeriesOf & { baselines: Array<TBaseline>; runs: Array<TRunIndexEntry> }):
+	| (TBaseline & { value: number })
+	| undefined {
+	const keys = new Set(runs.map(entryKey));
+	if (keys.size !== 1 || !isP95(metric)) {
+		return undefined;
+	}
+	const b = baselines.find(x => resultKey(x) === [...keys][0]);
+	if (!b) {
+		return undefined;
+	}
+	const value =
+		metric === 'screen'
+			? Math.max(0, ...b.screens.map(s => s.p95))
+			: b.endpoints.find(e => epKey(e) === endpoint)?.p95;
+	return value === undefined ? undefined : { ...b, value };
 }
 
 // --- Baselines ---

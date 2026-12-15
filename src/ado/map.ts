@@ -1,6 +1,7 @@
 // Pure mapping between ADO payloads, results and stored documents. Kept apart from data.ts because the SDK needs a window.
 import {
 	epKey,
+	failedThresholds,
 	failPct,
 	HEAVY_TAG,
 	resultKey,
@@ -13,16 +14,19 @@ import type {
 	TBaseline,
 	TBaselineRef,
 	TEndpointMetrics,
+	TCheck,
 	TLoadTestResult,
 	TRunIndexEntry,
 	TScreenMetrics,
-	TStartRunRequest
+	TStartRunRequest,
+	TThreshold
 } from '../../shared/contract.types.ts';
 import type {
 	TAdoBuild,
 	TBuildInfo,
 	TDocError,
 	TIndexInput,
+	TK6Group,
 	TK6Run,
 	TK6Summary,
 	TTestCatalog
@@ -51,6 +55,38 @@ const ACCOUNT_BY_ROLE = new Map<string, TAccount>([
 ]);
 const runIdToIso = (id: string) =>
 	id.replace(/^(\d{4}-\d{2}-\d{2})-(\d{2})-(\d{2})-(\d{2})$/, '$1T$2:$3:$4Z');
+
+// The loadtests declare `max>=0` / `rate>=0` on every tagged submetric only so k6 puts it in the summary: not a real pass mark.
+const PLACEHOLDER_THRESHOLD = /^(max|min|avg|med|count|rate|value)>=0$/;
+
+function thresholdsOf(s: TK6Summary, test: string | undefined): Array<TThreshold> {
+	return Object.entries(s.metrics).flatMap(([metric, { thresholds }]) =>
+		Object.entries(thresholds ?? {})
+			.filter(([condition]) => !PLACEHOLDER_THRESHOLD.test(condition))
+			.map(([condition, { ok }]) => ({ condition, metric, ok, ...(test && { test }) }))
+	);
+}
+
+const checksOf = (g: TK6Group | undefined): Array<TCheck> =>
+	g
+		? [
+				...g.checks.map(({ fails, name, passes }) => ({ fails, name, passes })),
+				...g.groups.flatMap(checksOf)
+			]
+		: [];
+
+// Same-named checks from several tests or groups add up.
+function mergeChecks(checks: Array<TCheck>): Array<TCheck> {
+	const byName = new Map<string, TCheck>();
+	for (const c of checks) {
+		const prev = byName.get(c.name);
+		byName.set(
+			c.name,
+			prev ? { ...prev, fails: prev.fails + c.fails, passes: prev.passes + c.passes } : c
+		);
+	}
+	return [...byName.values()].sort((a, b) => b.fails - a.fails || a.name.localeCompare(b.name));
+}
 
 function convertOne(s: TK6Summary, screen: string | undefined) {
 	const m = s.metrics,
@@ -87,10 +123,15 @@ function convertOne(s: TK6Summary, screen: string | undefined) {
 		}
 	}
 	return {
+		checks: checksOf(s.root_group),
 		endpoints,
 		failed: failed?.passes ?? 0,
+		peakVus: m.vus_max?.values.max ?? 0,
 		requests: m.http_reqs?.values.count ?? 0,
-		screens
+		rps: m.http_reqs?.values.rate ?? 0,
+		screens,
+		thresholds: thresholdsOf(s, screen),
+		ttfbP95: m.http_req_waiting?.values['p(95)'] ?? 0
 	};
 }
 
@@ -122,7 +163,10 @@ export function toResults(runs: Array<TK6Run>): Array<TLoadTestResult> {
 				convertOne(run.summary, group.length > 1 ? run.summary.meta.test : undefined)
 			);
 			const { maxVus, rate, vus } = first.params;
+			const sum = (pick: (p: (typeof parts)[number]) => number) =>
+				parts.reduce((n, p) => n + pick(p), 0);
 			return {
+				checks: mergeChecks(parts.flatMap(p => p.checks)),
 				endpoints: parts.flatMap(p => p.endpoints).sort((a, b) => b.p95 - a.p95),
 				meta: {
 					account,
@@ -142,10 +186,15 @@ export function toResults(runs: Array<TK6Run>): Array<TLoadTestResult> {
 					startedAt: group.map(run => runIdToIso(run.summary.meta.runId)).sort()[0]
 				},
 				screens: parts.flatMap(p => p.screens),
+				thresholds: parts.flatMap(p => p.thresholds),
+				// ponytail: a merged scope's tests are taken to run side by side (durationS is their max), so rates and VUs add up.
 				totals: {
-					failed: parts.reduce((n, p) => n + p.failed, 0),
-					requests: parts.reduce((n, p) => n + p.requests, 0),
-					timeouts: 0
+					failed: sum(p => p.failed),
+					peakVus: sum(p => p.peakVus),
+					requests: sum(p => p.requests),
+					rps: r2(sum(p => p.rps)),
+					timeouts: 0,
+					ttfbP95: r1(Math.max(...parts.map(p => p.ttfbP95)))
 				},
 				version: 1 as const
 			};
@@ -207,14 +256,17 @@ export const toIndexEntries = ({ baselines, build, results }: TIndexInput): Arra
 			failPct: failPct(r),
 			heavy: build.heavy,
 			id: docId(`${build.id}.${resultKey(r.meta)}`),
+			peakVus: r.totals.peakVus,
 			profile: r.meta.profile,
 			requestedBy: build.requestedBy,
 			requests: r.totals.requests,
+			rps: r.totals.rps,
 			scope: r.meta.scope,
 			screenP95: screenP95(r),
 			slowest: top && { name: top.name, p95: top.p95 },
 			startedAt: r.meta.startedAt,
-			status: runStatus(r, baselines.get(resultKey(r.meta)))
+			status: runStatus(r, baselines.get(resultKey(r.meta))),
+			thresholdsFailed: failedThresholds(r).length
 		};
 	});
 
