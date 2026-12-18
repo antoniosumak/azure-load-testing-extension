@@ -38,7 +38,9 @@ export interface TLoadTestResult {
 		startedAt: string; // ISO
 	};
 	screens: Array<TScreenMetrics>;
+	server?: Array<TServerResource>; // set when the pipeline published Azure Monitor metrics (0.6.0+)
 	thresholds?: Array<TThreshold>;
+	timeline?: TTimeline; // set when k6 wrote a timeline.csv next to summary.json (0.6.0+)
 	totals: {
 		failed: number;
 		peakVus?: number;
@@ -56,6 +58,33 @@ export interface TThreshold {
 	metric: string;
 	ok: boolean;
 	test?: string; // set when the run merges several tests
+}
+
+// An Azure resource (or the k6 agent) during the run, from the artifact's server/ folder.
+export interface TServerResource {
+	agent: boolean; // the k6 load generator itself, not an Azure resource
+	kind: string; // e.g. "App Service plan"
+	metrics: Array<TServerMetric>;
+	name: string;
+}
+
+// A percent metric in 1-minute averages over the run; no points when Azure Monitor returned none.
+export interface TServerMetric {
+	avg: number;
+	name: string; // e.g. "CPU"
+	peak: number;
+	points: Array<number>;
+}
+
+// k6 samples in fixed buckets from the run's start; a bucket with no requests has null latencies.
+export interface TTimeline {
+	failed: Array<number>;
+	p50: Array<number | null>; // ms
+	p90: Array<number | null>;
+	p95: Array<number | null>;
+	requests: Array<number>;
+	stepS: number;
+	vus: Array<number>;
 }
 
 export interface TCheck {

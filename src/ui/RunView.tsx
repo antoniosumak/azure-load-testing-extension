@@ -56,12 +56,15 @@ import {
 	profileLabel,
 	resultLabel,
 	scaleOf,
+	SATURATED,
 	screenRows,
+	serverNote,
 	shortName,
 	sortResults,
 	splitMetric
 } from './format.ts';
 import type { TRow } from './format.types.ts';
+import { MetricsTab } from './MetricsTab.tsx';
 
 // What the run is measured against: the baseline, or another run the user picked.
 interface TComparison {
@@ -213,6 +216,10 @@ function ResultView({
 	const busy = promote.isPending;
 	const [screen, setScreen] = useState<string>();
 	const [showAll, setShowAll] = useState(false);
+	const [tab, setTab] = useState<'endpoints' | 'metrics'>('endpoints');
+	const saturatedCount = (result.server ?? [])
+		.flatMap(r => r.metrics)
+		.filter(m => m.peak >= SATURATED).length;
 	const appInsights = useQuery({
 		queryFn: getConfig,
 		queryKey: generateConfigQueryKey(),
@@ -261,7 +268,9 @@ function ResultView({
 	const against =
 		comparison &&
 		`${comparison.picked ? 'run' : 'the baseline'} #${comparison.buildNumber} from ${fmtWhen(comparison.when)}`;
+	const server = serverNote(result.server);
 	let notice: ReactNode;
+	let risky = true;
 	if (baseline.isPending) {
 		notice = <Notice tone="info">Loading the baseline...</Notice>;
 	} else if (baseline.isError) {
@@ -299,7 +308,7 @@ function ResultView({
 						return `${tag ?? metric} ${t.condition}`;
 					})
 					.join(', ')}
-				.
+				. {server}
 			</Notice>
 		);
 	} else if (regressed + failing > 0 && comparison && !self) {
@@ -309,12 +318,14 @@ function ResultView({
 		notice = (
 			<Notice tone="risk">
 				{plural(regressed + failing, 'endpoint')} regressed against {against} ({keyLabel(result)}):{' '}
-				{parts}.
+				{parts}. {server}
 			</Notice>
 		);
 	} else if (picked) {
+		risky = false;
 		notice = <Notice tone="info">Compared with {against} instead of the baseline.</Notice>;
 	} else if (base && isBaseline) {
+		risky = false;
 		notice = (
 			<Notice tone="info">
 				This run is the current baseline for {keyLabel(result)}. Set by {base.setBy} on{' '}
@@ -322,6 +333,7 @@ function ResultView({
 			</Notice>
 		);
 	} else if (base) {
+		risky = false;
 		notice = (
 			<Notice tone="info">
 				Compared with {against} for {keyLabel(result)}, set by {base.setBy}.
@@ -331,10 +343,11 @@ function ResultView({
 		notice = (
 			<Notice tone="risk">
 				{plural(failing, 'endpoint')} failed more than {fmtPct(FAIL_TOLERANCE_PT)} of requests. No
-				baseline yet for {keyLabel(result)}.
+				baseline yet for {keyLabel(result)}. {server}
 			</Notice>
 		);
 	} else {
+		risky = false;
 		notice = (
 			<Notice tone="info">
 				No baseline yet for {keyLabel(result)}. Set this run as the baseline to compare the next
@@ -474,6 +487,7 @@ function ResultView({
 
 			<div className="mb-5 flex flex-col gap-2">
 				{notice}
+				{!risky && server?.startsWith('The k6 agent') && <Notice tone="warn">{server}</Notice>}
 				{actionError && <Notice tone="risk">{actionError}</Notice>}
 				<RunNote buildId={build.id} />
 			</div>
@@ -516,53 +530,78 @@ function ResultView({
 				</div>
 			)}
 
-			{multiScreen && !screen ? (
-				<BarTable
-					comparison={comparison}
-					footer={
-						<p className="text-muted mt-3 text-[13px]">Open a screen to see its endpoints.</p>
-					}
-					lead="Screen"
-					rows={screenRowsView.map(r => ({
-						...r,
-						key: r.item.name,
-						method: 'UI',
-						name: r.item.name,
-						onOpen: () => {
-							setScreen(r.item.name);
-							setShowAll(false);
-						},
-						tag: `${fmtCount(r.item.count)} req`
-					}))}
-					self={self}
-					title="Screens by p95 load time"
-				/>
-			) : (
-				<BarTable
-					back={screen ? () => setScreen(undefined) : undefined}
-					comparison={comparison}
-					footer={
-						visible.length < tableRows.length && (
-							<button
-								className="text-accent mt-3 text-[14px] font-semibold hover:underline"
-								onClick={() => setShowAll(true)}
-								type="button"
-							>
-								Show all {tableRows.length} endpoints
-							</button>
-						)
-					}
-					lead="Endpoint"
-					rows={visible.map(r => ({
-						...r,
-						key: `${r.item.screen ?? ''}|${r.item.name}`,
-						method: r.item.method,
-						name: shortName(r.item)
-					}))}
-					self={self}
-					title={screen ? `${screen}: endpoints by p95` : 'Endpoints by p95'}
-				/>
-			)}
+			<div aria-label="Run details" className="border-line mb-5 flex gap-1 border-b" role="tablist">
+				{(['endpoints', 'metrics'] as const).map(id => (
+					<button
+						aria-selected={tab === id}
+						className={`-mb-px h-10 border-b-2 px-3 text-sm ${tab === id ? 'border-accent font-semibold' : 'text-muted hover:text-fg border-transparent'}`}
+						key={id}
+						onClick={() => setTab(id)}
+						role="tab"
+						type="button"
+					>
+						{id === 'endpoints' ? 'Endpoints' : 'Metrics'}
+						{id === 'metrics' && saturatedCount > 0 && (
+							<span className="text-risk ml-1.5 font-semibold">{saturatedCount} saturated</span>
+						)}
+					</button>
+				))}
+			</div>
+			<div role="tabpanel">
+				{tab === 'metrics' ? (
+					<MetricsTab result={result} />
+				) : (
+					<>
+						{multiScreen && !screen ? (
+							<BarTable
+								comparison={comparison}
+								footer={
+									<p className="text-muted mt-3 text-[13px]">Open a screen to see its endpoints.</p>
+								}
+								lead="Screen"
+								rows={screenRowsView.map(r => ({
+									...r,
+									key: r.item.name,
+									method: 'UI',
+									name: r.item.name,
+									onOpen: () => {
+										setScreen(r.item.name);
+										setShowAll(false);
+									},
+									tag: `${fmtCount(r.item.count)} req`
+								}))}
+								self={self}
+								title="Screens by p95 load time"
+							/>
+						) : (
+							<BarTable
+								back={screen ? () => setScreen(undefined) : undefined}
+								comparison={comparison}
+								footer={
+									visible.length < tableRows.length && (
+										<button
+											className="text-accent mt-3 text-[14px] font-semibold hover:underline"
+											onClick={() => setShowAll(true)}
+											type="button"
+										>
+											Show all {tableRows.length} endpoints
+										</button>
+									)
+								}
+								lead="Endpoint"
+								rows={visible.map(r => ({
+									...r,
+									key: `${r.item.screen ?? ''}|${r.item.name}`,
+									method: r.item.method,
+									name: shortName(r.item)
+								}))}
+								self={self}
+								title={screen ? `${screen}: endpoints by p95` : 'Endpoints by p95'}
+							/>
+						)}
+					</>
+				)}
+			</div>
 		</Shell>
 	);
 }

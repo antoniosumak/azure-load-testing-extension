@@ -34,7 +34,7 @@ const rateSummary: TK6Summary = JSON.parse(fixture(`k6/${RATE_DIR}/summary.json`
 const smokeSummary: TK6Summary = JSON.parse(fixture(`k6/${SMOKE_DIR}/summary.json`));
 
 // A zip with the given files; method 8 (deflate) unless `stored` lists the name. CRCs are left 0: unzip does not check them.
-function zip(files: Record<string, string>, stored: Array<string> = []): Uint8Array {
+function zip(files: Record<string, string | Uint8Array>, stored: Array<string> = []): Uint8Array {
 	const local: Array<Buffer> = [],
 		central: Array<Buffer> = [];
 	let offset = 0;
@@ -228,6 +228,140 @@ test('resultsFromZip reads every summary in the artifact and notes which have a 
 	assert.deepEqual(
 		results.sort((a, b) => a.meta.profile.localeCompare(b.meta.profile)),
 		[rate, smoke]
+	);
+});
+
+const azMetric = ({
+	data,
+	id,
+	metric,
+	unit = 'Percent'
+}: {
+	data: Array<[string, number]>;
+	id: string;
+	metric: string;
+	unit?: string;
+}) => ({
+	id: `/subscriptions/s/resourceGroups/rg/providers/${id}/providers/Microsoft.Insights/metrics/${metric}`,
+	name: { localizedValue: metric, value: metric },
+	timeseries: [
+		{ data: data.map(([t, average]) => ({ average, timeStamp: `2026-12-11T${t}:00Z` })) }
+	],
+	unit
+});
+const epochS = (t: string) => Date.parse(`2026-12-11T${t}Z`) / 1000;
+const PLAN = 'Microsoft.Web/serverfarms/plan-uat';
+
+test('server metrics: Azure Monitor and agent samples are cut to the run in 1-minute averages', async () => {
+	const [result] = await resultsFromZip(
+		zip({
+			[`loadtest-results-1/${RATE_DIR}/summary.json`]: JSON.stringify(rateSummary),
+			'loadtest-results-1/server/agent-cpu.tsv': `${epochS('10:15:40')} 20\n${epochS('10:15:50')} 30\nnot a sample\n${epochS('10:16:10')} 92\n`,
+			'loadtest-results-1/server/plan.json': JSON.stringify({
+				value: [
+					azMetric({
+						data: [
+							['10:14', 99],
+							['10:15', 40],
+							['10:16', 95],
+							['10:22', 50],
+							['10:23', 99]
+						],
+						id: PLAN,
+						metric: 'CpuPercentage'
+					}),
+					azMetric({ data: [['10:15', 1200]], id: PLAN, metric: 'Requests', unit: 'Count' })
+				]
+			}),
+			'loadtest-results-1/server/sql.json': JSON.stringify({
+				value: [
+					{
+						...azMetric({
+							data: [],
+							id: 'Microsoft.Sql/servers/sql-uat/databases/bic',
+							metric: 'dtu_consumption_percent'
+						}),
+						timeseries: []
+					}
+				]
+			})
+		})
+	);
+	assert.deepEqual(result.server, [
+		{
+			agent: false,
+			kind: 'App Service plan',
+			metrics: [{ avg: 61.7, name: 'CPU', peak: 95, points: [40, 95, 50] }],
+			name: 'plan-uat'
+		},
+		{
+			agent: false,
+			kind: 'Azure SQL database',
+			metrics: [{ avg: 0, name: 'DTU', peak: 0, points: [] }],
+			name: 'sql-uat / bic'
+		},
+		{
+			agent: true,
+			kind: 'Measured on the pipeline agent',
+			metrics: [{ avg: 58.5, name: 'CPU', peak: 92, points: [25, 92] }],
+			name: 'k6 agent'
+		}
+	]);
+});
+
+test('timeline: k6 csv rows become 10-second buckets from the run start, gzip or plain', async () => {
+	const row = ([metric, t, v]: [string, string, number]) =>
+		`${metric},${epochS(t)},${v},,,,true,,GET,x`;
+	const csv = [
+		'metric_name,timestamp,metric_value,check,error,error_code,expected_response,group,method,name',
+		row(['http_req_duration', '10:15:30', 9999]),
+		row(['http_req_duration', '10:15:37', 300]),
+		row(['http_req_duration', '10:15:38', 100]),
+		row(['http_req_duration', '10:15:39', 200]),
+		row(['vus', '10:15:37', 2]),
+		row(['vus', '10:15:40', 3]),
+		row(['http_req_duration', '10:15:47', 1000]),
+		row(['http_req_failed', '10:15:48', 1]),
+		row(['http_req_failed', '10:15:49', 0]),
+		row(['vus', '10:15:47', 5]),
+		'not,a,row'
+	].join('\n');
+	const gz = new Uint8Array(
+		await new Response(
+			new Blob([csv]).stream().pipeThrough(new CompressionStream('gzip'))
+		).arrayBuffer()
+	);
+	for (const timeline of [
+		(
+			await resultsFromZip(
+				zip({
+					[`r/${RATE_DIR}/summary.json`]: JSON.stringify(rateSummary),
+					[`r/${RATE_DIR}/timeline.csv`]: csv
+				})
+			)
+		)[0].timeline!,
+		(
+			await resultsFromZip(
+				zip({
+					[`r/${RATE_DIR}/summary.json`]: JSON.stringify(rateSummary),
+					[`r/${RATE_DIR}/timeline.csv.gz`]: gz
+				})
+			)
+		)[0].timeline!
+	]) {
+		assert.equal(timeline.stepS, 10);
+		assert.equal(timeline.p50.length, Math.ceil(rateSummary.state.testRunDurationMs / 10_000));
+		assert.deepEqual(timeline.p50.slice(0, 3), [200, 1000, null]);
+		assert.deepEqual(timeline.p90.slice(0, 2), [280, 1000]);
+		assert.deepEqual(timeline.p95.slice(0, 2), [290, 1000]);
+		assert.deepEqual(timeline.requests.slice(0, 3), [3, 1, 0]);
+		assert.deepEqual(timeline.failed.slice(0, 3), [0, 1, 0]);
+		assert.deepEqual(timeline.vus.slice(0, 3), [3, 5, 0]);
+	}
+	assert.equal(
+		(await resultsFromZip(zip({ [`r/${RATE_DIR}/summary.json`]: JSON.stringify(rateSummary) })))[0]
+			.timeline,
+		undefined
 	);
 });
 
