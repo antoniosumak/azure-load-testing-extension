@@ -23,20 +23,18 @@ export function AlertChart({
 	limit,
 	onLimit,
 	rule,
-	saved,
 	window
 }: {
 	breaches: Array<TBreach>;
 	limit: number | undefined;
 	onLimit: (limit: number) => void;
 	rule: TAlertRule;
-	saved: number | undefined;
 	window: number;
 }) {
 	const [hover, setHover] = useState<number>();
 	// Holds the scale still while dragging, so the line stays under the pointer.
 	const [drag, setDrag] = useState<TDrag>();
-	const top = drag?.top ?? axisTop(rule, { limit, saved });
+	const top = drag?.top ?? axisTop(rule, limit);
 	const y = (v: number) => HEIGHT * (1 - Math.min(v, top) / top);
 	const share = (at: number) => Math.min(1, at / rule.span);
 	const path = (points: Array<[number, number]>) =>

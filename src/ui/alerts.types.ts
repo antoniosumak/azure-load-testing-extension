@@ -5,6 +5,7 @@ export interface TAlertRule {
 	defaultLimit?: number;
 	defaultWindow: number;
 	fmt: (v: number) => string;
+	fromBaseline: boolean; // the baseline run set the default limit
 	id: string;
 	labels: Array<string>; // names each point in the tooltip: a moment of the run, or a run
 	latest?: boolean; // only a breach that reaches the last point needs attention

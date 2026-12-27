@@ -1,5 +1,5 @@
-import { FAIL_TOLERANCE_PT } from '../../shared/contract.ts';
-import type { TAlertOverride, TLoadTestResult } from '../../shared/contract.types.ts';
+import { FAIL_TOLERANCE_PT, P95_TOLERANCE } from '../../shared/contract.ts';
+import type { TBaseline, TLoadTestResult } from '../../shared/contract.types.ts';
 import type {
 	TAlertRule,
 	TAlertSetting,
@@ -14,26 +14,10 @@ const K6_WINDOW = 3; // timeline buckets
 const SERVER_STEP_S = 60;
 const SERVER_WINDOW_S = 2 * SERVER_STEP_S;
 
-// What a rule is judged by: the project's saved override over the rule's defaults.
-export const settingOf = (rule: TAlertRule, saved: TAlertOverride | undefined): TAlertSetting => ({
-	limit: saved?.limit ?? rule.defaultLimit,
-	window: saved?.window ?? rule.defaultWindow
+export const settingOf = (rule: TAlertRule): TAlertSetting => ({
+	limit: rule.defaultLimit,
+	window: rule.defaultWindow
 });
-
-// The part of a setting worth storing; undefined when it is all default.
-export function overrideOf(
-	rule: TAlertRule,
-	{ limit, window }: TAlertSetting
-): TAlertOverride | undefined {
-	const override: TAlertOverride = {};
-	if (limit !== undefined && limit !== rule.defaultLimit) {
-		override.limit = limit;
-	}
-	if (window !== rule.defaultWindow) {
-		override.window = window;
-	}
-	return Object.keys(override).length ? override : undefined;
-}
 
 export const sameSetting = (a: TAlertSetting, b: TAlertSetting) =>
 	a.limit === b.limit && a.window === b.window;
@@ -154,8 +138,73 @@ const NO_LIMIT = 'The k6 test declares no limit for this metric.';
 const fmtShare = (v: number) => `${Number(v.toFixed(2))}%`;
 const fmtRate = (v: number) => `${Number(v.toFixed(2))} req/s`;
 
-// What one run is watched for: the k6 timeline against the test's own limits, and each server metric against saturation.
-export function runRules(result: TLoadTestResult): Array<TAlertRule> {
+// The most extreme level a metric held for its whole window, so a limit past it cannot fire on that same data.
+// A run shorter than the window is measured over the longest stretch it has.
+export function heldLevel({
+	defaultWindow,
+	side,
+	step,
+	values
+}: Pick<TAlertRule, 'defaultWindow' | 'side' | 'step' | 'values'>): number | undefined {
+	for (let size = Math.ceil(defaultWindow / step); size > 0; size--) {
+		const levels = values.flatMap((_, i) => {
+			const stretch = values.slice(i, i + size).filter(v => v !== null);
+			if (stretch.length < size) {
+				return [];
+			}
+			return side === 'above' ? Math.min(...stretch) : Math.max(...stretch);
+		});
+		if (levels.length) {
+			return side === 'above' ? Math.max(...levels) : Math.min(...levels);
+		}
+	}
+	return undefined;
+}
+
+export const baselineLevels = (result: TLoadTestResult): Record<string, number> =>
+	Object.fromEntries(
+		runRules(result, undefined).flatMap(rule => {
+			const level = heldLevel(rule);
+			return level === undefined ? [] : [[rule.id, level]];
+		})
+	);
+
+const SERVER_RULE = 'server:';
+const TOLERANCE = `${P95_TOLERANCE * 100}%`;
+
+// The rule with its limit set by the baseline run: the tolerances a run is compared with, and never past saturation.
+function againstBaseline(rule: TAlertRule, baseline: TBaseline | undefined): TAlertRule {
+	const level = baseline?.levels?.[rule.id];
+	if (!baseline || level === undefined) {
+		return rule;
+	}
+	const run = `baseline #${baseline.buildNumber}`;
+	const held = `level ${run} held for ${fmtWindow(rule, rule.defaultWindow)} (${rule.fmt(level)})`;
+	const at = (limit: number, limitNote: string): TAlertRule => ({
+		...rule,
+		defaultLimit: Number(limit.toFixed(limit < 100 ? 2 : 0)),
+		fromBaseline: true,
+		limitNote
+	});
+	if (rule.id === 'failed') {
+		return at(level + FAIL_TOLERANCE_PT, `${FAIL_TOLERANCE_PT} point above the highest ${held}.`);
+	}
+	if (rule.side === 'below') {
+		return at(level * (1 - P95_TOLERANCE), `${TOLERANCE} below the lowest ${held}.`);
+	}
+	const limit = level * (1 + P95_TOLERANCE);
+	if (rule.id.startsWith(SERVER_RULE) && limit > SATURATED) {
+		return at(SATURATED, `Saturated above ${SATURATED}%; ${run} already held ${rule.fmt(level)}.`);
+	}
+	return at(limit, `${TOLERANCE} above the highest ${held}.`);
+}
+
+// What one run is watched for: the k6 timeline and each server metric against the baseline run. A metric the baseline
+// lacks falls back to the test's own k6 limits, and a server metric to saturation.
+export function runRules(
+	result: TLoadTestResult,
+	baseline: TBaseline | undefined
+): Array<TAlertRule> {
 	const { durationS } = result.meta;
 	const axisOf = ({
 		defaultWindow,
@@ -167,6 +216,7 @@ export function runRules(result: TLoadTestResult): Array<TAlertRule> {
 		stepS: number;
 	}) => ({
 		defaultWindow,
+		fromBaseline: false,
 		labels: Array.from({ length: points }, (_, i) =>
 			i ? `${fmtTickTime(i * stepS)} into the run` : 'Start of the run'
 		),
@@ -253,7 +303,7 @@ export function runRules(result: TLoadTestResult): Array<TAlertRule> {
 				}),
 				defaultLimit: SATURATED,
 				fmt: fmtShare,
-				id: `server:${r.name}:${m.name}`,
+				id: `${SERVER_RULE}${r.name}:${m.name}`,
 				limitNote: `Default: saturated above ${SATURATED}%.`,
 				max: 100,
 				name: r.agent ? 'k6 agent CPU' : `${r.name} ${m.name}`,
@@ -264,18 +314,17 @@ export function runRules(result: TLoadTestResult): Array<TAlertRule> {
 			});
 		}
 	}
-	return rules.filter(rule => rule.values.some(v => v !== null));
+	return rules
+		.filter(rule => rule.values.some(v => v !== null))
+		.map(rule => againstBaseline(rule, baseline));
 }
 
 export const Y_INTERVALS = 4;
 
-// The chart's y maximum: room for the data and the saved limit, and for a typed limit that is higher still.
-export function axisTop(
-	rule: TAlertRule,
-	{ limit, saved }: { limit: number | undefined; saved: number | undefined }
-): number {
+// The chart's y maximum: room for the data and the default limit, and for a typed limit that is higher still.
+export function axisTop(rule: TAlertRule, limit: number | undefined): number {
 	const data = rule.values.filter(v => v !== null);
-	const top = rule.max ?? niceCeil(Math.max(saved ?? 0, ...data) * 1.05, Y_INTERVALS);
+	const top = rule.max ?? niceCeil(Math.max(rule.defaultLimit ?? 0, ...data) * 1.05, Y_INTERVALS);
 	return limit !== undefined && limit > top ? niceCeil(limit * 1.05, Y_INTERVALS) : top;
 }
 
@@ -292,7 +341,7 @@ export const nudgeLimit = (value: number, { steps, top }: { steps: number; top: 
 
 // Where a what-if starts on a metric without a limit: near enough to the data to show something to drag.
 export function startingLimit(rule: TAlertRule): number {
-	const top = axisTop(rule, { limit: undefined, saved: undefined });
+	const top = axisTop(rule, undefined);
 	const peak = Math.max(...rule.values.filter(v => v !== null));
 	return snapLimit(peak * (rule.side === 'above' ? 0.9 : 0.5), top);
 }

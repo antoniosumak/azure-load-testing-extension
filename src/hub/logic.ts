@@ -258,6 +258,9 @@ export function regressionRules(
 	const shown = newestFirst(runs).slice(0, ALERT_RUNS).reverse();
 	const every = Math.ceil(shown.length / 8);
 	const base = new Map(baseline?.endpoints.map(e => [epKey(e), e.p95]));
+	const noBaseline = baseline
+		? `Baseline #${baseline.buildNumber} has no such endpoint.`
+		: 'No baseline yet.';
 	const shared = {
 		defaultWindow: ALERT_WINDOW,
 		fmt: fmtMs,
@@ -278,10 +281,11 @@ export function regressionRules(
 			return {
 				...shared,
 				defaultLimit: p95 && Math.round(p95 * (1 + P95_TOLERANCE)),
+				fromBaseline: p95 !== undefined,
 				id: `endpoint:${name}`,
 				limitNote: p95
-					? `Default: ${P95_TOLERANCE * 100}% above baseline #${baseline!.buildNumber} (${fmtMs(p95)}).`
-					: 'No baseline for this endpoint.',
+					? `${P95_TOLERANCE * 100}% above baseline #${baseline!.buildNumber} (${fmtMs(p95)}).`
+					: noBaseline,
 				name: name.replace('|', ' · '),
 				values: shown.map(r => r.endpoints[name]?.p95 ?? null)
 			};

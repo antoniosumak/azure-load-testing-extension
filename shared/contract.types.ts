@@ -101,19 +101,6 @@ export interface TRunNote {
 	text: string;
 }
 
-// Alert thresholds the project saved over the defaults, for one scope + profile + account + env.
-export interface TAlertLimits {
-	id: string;
-	key: string; // resultKey
-	limits: Record<string, TAlertOverride>; // by alert rule id
-}
-
-// Only what differs from the rule's defaults, so an untouched part keeps following them.
-export interface TAlertOverride {
-	limit?: number;
-	window?: number; // seconds of a run, or runs in a row
-}
-
 export type TRowStatus = 'ok' | 'regressed' | 'failing' | 'new';
 
 export type TRunStatus = 'ok' | 'regressed' | 'failing' | 'no-baseline';
@@ -171,6 +158,7 @@ export interface TBaseline extends TBaselineRef {
 	env: string;
 	history: Array<TBaselineRef>; // earlier baselines, newest first
 	id: string;
+	levels?: Record<string, number>; // what each of the run's alert metrics held, by rule id (0.7.0+)
 	profile: TProfile;
 	scope: string;
 	screens: Array<TScreenMetrics>;

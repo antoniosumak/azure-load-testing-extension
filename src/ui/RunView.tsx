@@ -20,7 +20,6 @@ import type {
 } from '../../shared/contract.types.ts';
 import type { TBuildInfo } from '../ado/map.types.ts';
 import {
-	generateAlertLimitsQueryKey,
 	generateBaselinesQueryKey,
 	generateConfigQueryKey,
 	generateNotesQueryKey,
@@ -33,7 +32,6 @@ import {
 	getBuild,
 	getConfig,
 	indexBuild,
-	listAlertLimits,
 	listBaselines,
 	listNotes,
 	listRuns,
@@ -232,15 +230,10 @@ function ResultView({
 	const saturatedCount = (result.server ?? [])
 		.flatMap(r => r.metrics)
 		.filter(m => m.peak >= SATURATED).length;
-	const rules = runRules(result);
-	const alertLimits = useQuery({
-		queryFn: listAlertLimits,
-		queryKey: generateAlertLimitsQueryKey(),
-		select: all => all.find(l => l.key === key)?.limits
-	});
-	const firing = alertLimits.isPending
+	const rules = runRules(result, baseline.data);
+	const firing = baseline.isPending
 		? 0
-		: rules.filter(r => judge(r, settingOf(r, alertLimits.data?.[r.id])).state === 'firing').length;
+		: rules.filter(r => judge(r, settingOf(r)).state === 'firing').length;
 	const tabNote = {
 		alerts: firing ? `${firing} firing` : undefined,
 		endpoints: undefined,
@@ -379,6 +372,40 @@ function ResultView({
 				No baseline yet for {keyLabel(result)}. Set this run as the baseline to compare the next
 				run.
 			</Notice>
+		);
+	}
+
+	// A baseline saved before it kept metric levels gets them when its own run is set again.
+	const canSetHere = baseline.isSuccess && (!base || (isBaseline && !base.levels));
+	let alerts: ReactNode;
+	if (baseline.isPending) {
+		alerts = <p className="text-muted">Loading the baseline...</p>;
+	} else if (rules.length) {
+		alerts = (
+			<AlertPanel
+				action={
+					canSetHere && (
+						<>
+							{promote.isError && (
+								<span className="text-risk" role="alert">
+									{actionError}
+								</span>
+							)}
+							<Button disabled={busy} onClick={() => promote.mutate()} primary>
+								{base ? 'Update baseline' : 'Set this run as baseline'}
+							</Button>
+						</>
+					)
+				}
+				baseline={base}
+				fallback={
+					baseline.isError
+						? "Couldn't load the baseline, so thresholds come from the k6 test and defaults."
+						: 'No baseline yet, so thresholds come from the k6 test and defaults. A baseline sets them all.'
+				}
+				key={base?.setAt}
+				rules={rules}
+			/>
 		);
 	}
 
@@ -575,7 +602,7 @@ function ResultView({
 				{tab === 'metrics' && <MetricsTab result={result} />}
 				{tab === 'alerts' && (
 					<div className="flex flex-col gap-4">
-						{rules.length > 0 && <AlertPanel limitsKey={key} rules={rules} />}
+						{alerts}
 						{!result.timeline && <TimelineEmpty wide />}
 					</div>
 				)}

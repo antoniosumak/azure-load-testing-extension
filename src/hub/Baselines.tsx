@@ -160,7 +160,7 @@ export function Baselines({
 	);
 }
 
-function Promote({
+export function Promote({
 	onClose,
 	row,
 	runs

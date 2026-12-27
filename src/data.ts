@@ -11,7 +11,6 @@ import {
 } from 'azure-devops-extension-sdk';
 
 import {
-	ALERT_LIMITS_COLLECTION,
 	ARTIFACT_PREFIX,
 	BASELINES_COLLECTION,
 	checkRun,
@@ -21,8 +20,6 @@ import {
 	RUNS_COLLECTION
 } from '../shared/contract.ts';
 import type {
-	TAlertLimits,
-	TAlertOverride,
 	TBaseline,
 	TLoadTestResult,
 	TRunIndexEntry,
@@ -31,7 +28,6 @@ import type {
 } from '../shared/contract.types.ts';
 import {
 	attempt,
-	docId,
 	envValues,
 	isMissingDoc,
 	newestFirst,
@@ -43,7 +39,6 @@ import {
 	testCatalog,
 	toBuildInfo,
 	toIndexEntries,
-	withAlertOverride,
 	yamlDir
 } from './ado/map.ts';
 import type {
@@ -321,38 +316,6 @@ export async function setNote(buildId: number, text: string): Promise<TRunNote> 
 		await dataManager()
 	).setDocument<TDoc<TRunNote>>(NOTES_COLLECTION, { ...note, __etag: -1 });
 	return note;
-}
-
-export const listAlertLimits = async (): Promise<Array<TAlertLimits>> =>
-	(await allDocs<TAlertLimits>(ALERT_LIMITS_COLLECTION)).map(({ __etag, ...l }) => l);
-
-// Saves one rule's threshold and window, or drops them when `override` is undefined so its defaults apply again.
-// Rereads before writing and retries once, so two people saving different thresholds keep both.
-export async function setAlertLimit({
-	key,
-	override,
-	ruleId
-}: {
-	key: string;
-	override: TAlertOverride | undefined;
-	ruleId: string;
-}): Promise<void> {
-	const write = async () => {
-		const data = await dataManager();
-		const existing = (await allDocs<TAlertLimits>(ALERT_LIMITS_COLLECTION)).find(
-			l => l.key === key
-		);
-		const next = withAlertOverride(existing ?? { id: docId(key), key, limits: {} }, {
-			override,
-			ruleId
-		});
-		if (existing) {
-			await data.setDocument<TDoc<TAlertLimits>>(ALERT_LIMITS_COLLECTION, next);
-		} else {
-			await data.createDocument(ALERT_LIMITS_COLLECTION, next);
-		}
-	};
-	return write().catch(() => write());
 }
 
 export async function getConfig(): Promise<TConfig> {

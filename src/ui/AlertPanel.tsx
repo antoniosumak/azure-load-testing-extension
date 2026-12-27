@@ -1,14 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { generateAlertLimitsQueryKey } from '../data.queryKeys.ts';
-import { listAlertLimits, setAlertLimit } from '../data.ts';
+import type { TBaseline } from '../../shared/contract.types.ts';
 import { AlertChart } from './AlertChart.tsx';
-import { fmtWindow, judge, overrideOf, sameSetting, settingOf, startingLimit } from './alerts.ts';
+import { fmtWindow, judge, sameSetting, settingOf, startingLimit } from './alerts.ts';
 import type { TAlertRule, TAlertSetting, TAlertState, TAlertVerdict } from './alerts.types.ts';
 import { Button } from './controls.tsx';
-import { plural } from './format.ts';
+import { fmtWhen, plural } from './format.ts';
 
 const STATES = ['firing', 'recovered', 'brief', 'healthy', 'muted'] satisfies Array<TAlertState>;
 const STATE_LABEL = {
@@ -25,49 +23,43 @@ const DOT = {
 	recovered: 'bg-ok'
 } satisfies Record<TAlertState, string>;
 const PILL = 'shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold';
-const UNSAVED = `${PILL} bg-accent/12 text-accent`;
+const WHAT_IF = `${PILL} bg-accent/12 text-accent`;
 
 interface TWatched {
-	draft: TAlertSetting | undefined; // the what-if threshold and window, until saved or reset
+	draft: TAlertSetting | undefined; // the what-if threshold and window, until reset
+	initial: TAlertVerdict; // by the rule's own threshold
 	now: TAlertVerdict;
 	rule: TAlertRule;
-	saved: TAlertSetting;
-	savedVerdict: TAlertVerdict;
 }
 
 const fmtBreaches = (n: number) => `${n} ${n === 1 ? 'breach' : 'breaches'}`;
 const needsAttention = (v: TAlertVerdict) => v.state === 'firing';
 
-// Every tracked metric on the left, the picked one's chart on the right. Changing a threshold or its window is a what-if:
-// nothing is stored until Save.
-export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Array<TAlertRule> }) {
+// Every tracked metric on the left, the picked one's chart on the right. The baseline run sets the thresholds; changing
+// one here is a what-if that is never stored.
+export function AlertPanel({
+	action,
+	baseline,
+	fallback,
+	rules
+}: {
+	action?: ReactNode;
+	baseline: TBaseline | undefined;
+	fallback: string; // where the thresholds come from without a baseline
+	rules: Array<TAlertRule>;
+}) {
 	const [pickedId, setPickedId] = useState<string>();
 	const [drafts, setDrafts] = useState<ReadonlyMap<string, TAlertSetting>>(new Map());
-	const limits = useQuery({
-		queryFn: listAlertLimits,
-		queryKey: generateAlertLimitsQueryKey(),
-		select: all => all.find(l => l.key === limitsKey)?.limits
-	});
-	if (limits.isPending) {
-		return <p className="text-muted">Loading thresholds...</p>;
-	}
 	const watched = rules
 		.map((rule): TWatched => {
-			const saved = settingOf(rule, limits.data?.[rule.id]);
 			const draft = drafts.get(rule.id);
-			const savedVerdict = judge(rule, saved);
-			return {
-				draft,
-				now: draft === undefined ? savedVerdict : judge(rule, draft),
-				rule,
-				saved,
-				savedVerdict
-			};
+			const initial = judge(rule, settingOf(rule));
+			return { draft, initial, now: draft === undefined ? initial : judge(rule, draft), rule };
 		})
-		.sort((a, b) => STATES.indexOf(a.savedVerdict.state) - STATES.indexOf(b.savedVerdict.state));
+		.sort((a, b) => STATES.indexOf(a.initial.state) - STATES.indexOf(b.initial.state));
 	const picked = watched.find(w => w.rule.id === pickedId) ?? watched[0];
 	const attention = watched.filter(w => needsAttention(w.now)).length;
-	const savedAttention = watched.filter(w => needsAttention(w.savedVerdict)).length;
+	const initialAttention = watched.filter(w => needsAttention(w.initial)).length;
 	const setDraft = (id: string, setting: TAlertSetting | undefined) =>
 		setDrafts(prev => {
 			const next = new Map(prev);
@@ -89,17 +81,13 @@ export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Arr
 				</h2>
 				<span className="text-muted text-[13px]">
 					of {watched.length} tracked
-					{drafts.size > 0 && ` · Saved thresholds: ${savedAttention}`}
+					{drafts.size > 0 && ` · Without what-ifs: ${initialAttention}`}
 				</span>
 				<span className="text-muted ml-auto text-[12px]">
 					Alert thresholds do not change the run&apos;s result
 				</span>
 			</header>
-			{limits.isError && (
-				<p className="border-line text-risk m-0 border-b px-4 py-2 text-[13px]">
-					Couldn&apos;t load the saved thresholds, so these are the defaults: {limits.error.message}
-				</p>
-			)}
+			<ThresholdSource action={action} baseline={baseline} fallback={fallback} rules={rules} />
 			<div className="grid grid-cols-[352px_minmax(0,1fr)]">
 				<FadingScroller>
 					<ul className="m-0 list-none p-0">
@@ -115,17 +103,60 @@ export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Arr
 					</ul>
 				</FadingScroller>
 				<RuleDetail
-					customised={limits.data?.[picked.rule.id] !== undefined}
 					key={picked.rule.id}
-					limitsKey={limitsKey}
 					onDraft={draft =>
-						setDraft(picked.rule.id, draft && sameSetting(draft, picked.saved) ? undefined : draft)
+						setDraft(
+							picked.rule.id,
+							draft && sameSetting(draft, settingOf(picked.rule)) ? undefined : draft
+						)
 					}
-					onSave={() => setPickedId(picked.rule.id)}
 					watched={picked}
 				/>
 			</div>
 		</section>
+	);
+}
+
+// Which run the thresholds come from, or how to pick one.
+function ThresholdSource({
+	action,
+	baseline,
+	fallback,
+	rules
+}: {
+	action: ReactNode;
+	baseline: TBaseline | undefined;
+	fallback: string;
+	rules: Array<TAlertRule>;
+}) {
+	const uncovered = rules.filter(r => !r.fromBaseline).length;
+	const unused = uncovered === rules.length;
+	const run = baseline && <b className="tabular font-semibold">baseline #{baseline.buildNumber}</b>;
+	return (
+		<div className="border-line bg-subtle flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-[13px]">
+			{baseline ? (
+				<>
+					<span>
+						{unused ? (
+							<>Defaults, because {run} has no values for these metrics</>
+						) : (
+							<>Thresholds from {run}</>
+						)}
+					</span>
+					<span className="text-muted tabular">
+						Set by {baseline.setBy} on {fmtWhen(baseline.setAt)}
+					</span>
+					{uncovered > 0 && !unused && (
+						<span className="text-muted">
+							{plural(uncovered, 'metric')} without a value in the baseline
+						</span>
+					)}
+				</>
+			) : (
+				<span>{fallback}</span>
+			)}
+			{action && <span className="ml-auto flex items-center gap-3">{action}</span>}
+		</div>
 	);
 }
 
@@ -171,7 +202,7 @@ const condition = (rule: TAlertRule, { limit, window }: TAlertSetting) =>
 function RuleRow({
 	onPick,
 	selected,
-	watched: { draft, now, rule, saved }
+	watched: { draft, now, rule }
 }: {
 	onPick: () => void;
 	selected: boolean;
@@ -192,10 +223,10 @@ function RuleRow({
 					{rule.name}
 				</span>
 				<span className="text-muted tabular block truncate text-[12px]">
-					{condition(rule, draft ?? saved) ?? rule.sub}
+					{condition(rule, draft ?? settingOf(rule)) ?? rule.sub}
 				</span>
 			</span>
-			{draft !== undefined && <span className={UNSAVED}>Unsaved</span>}
+			{draft !== undefined && <span className={WHAT_IF}>What-if</span>}
 			<span className={`${PILL} ${firing ? 'bg-risk-bg text-risk' : 'bg-btn text-muted'}`}>
 				{firing ? fmtBreaches(now.fires) : stateLabel}
 			</span>
@@ -204,35 +235,16 @@ function RuleRow({
 }
 
 function RuleDetail({
-	customised,
-	limitsKey,
 	onDraft,
-	onSave,
-	watched: { draft, now, rule, saved, savedVerdict }
+	watched: { draft, initial, now, rule }
 }: {
-	customised: boolean;
-	limitsKey: string;
 	onDraft: (setting: TAlertSetting | undefined) => void;
-	onSave: () => void; // keeps this metric picked when its new verdict re-sorts the list
 	watched: TWatched;
 }) {
-	const queryClient = useQueryClient();
-	const save = useMutation({
-		mutationFn: (setting: TAlertSetting | undefined) =>
-			setAlertLimit({
-				key: limitsKey,
-				override: setting && overrideOf(rule, setting),
-				ruleId: rule.id
-			}),
-		onMutate: onSave,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: generateAlertLimitsQueryKey() });
-			onDraft(undefined);
-		}
-	});
-	const setting = draft ?? saved;
+	const setting = draft ?? settingOf(rule);
 	const { limit, window } = setting;
 	const setLimit = (next: number) => onDraft({ ...setting, limit: next });
+	const source = rule.fromBaseline ? 'baseline' : 'default';
 	return (
 		<div className="flex min-w-0 flex-col gap-4 p-5">
 			<div className="flex flex-wrap items-start justify-between gap-3">
@@ -241,7 +253,7 @@ function RuleDetail({
 						{rule.name}
 					</h3>
 					<p className="text-muted m-0 mt-0.5 text-[12px]">
-						{rule.sub} · {customised ? 'Saved for this load test.' : rule.limitNote}
+						{rule.sub} · {rule.limitNote}
 					</p>
 				</div>
 				{limit !== undefined && (
@@ -282,9 +294,9 @@ function RuleDetail({
 						>
 							{fmtBreaches(now.fires)}
 						</b>
-						{draft !== undefined && (
+						{draft !== undefined && rule.defaultLimit !== undefined && (
 							<span className="text-muted tabular">
-								Saved threshold: {saved.limit === undefined ? 'none' : savedVerdict.fires}
+								{initial.fires} at the {source} threshold
 							</span>
 						)}
 						{now.brief > 0 && (
@@ -292,36 +304,20 @@ function RuleDetail({
 						)}
 					</span>
 				)}
-				<span className="ml-auto flex items-center gap-2">
-					{save.isError && (
-						<span className="text-risk">Couldn&apos;t save: {save.error.message}</span>
-					)}
-					{draft !== undefined && (
-						<>
-							<span className={UNSAVED}>Unsaved</span>
-							<Button disabled={save.isPending} onClick={() => onDraft(undefined)}>
-								Reset
-							</Button>
-							<Button disabled={save.isPending} onClick={() => save.mutate(draft)} primary>
-								{save.isPending ? 'Saving...' : 'Save threshold'}
-							</Button>
-						</>
-					)}
-					{draft === undefined && customised && (
-						<Button disabled={save.isPending} onClick={() => save.mutate(undefined)}>
-							{rule.defaultLimit === undefined
-								? 'Remove threshold'
-								: `Use default (${condition(rule, settingOf(rule, undefined))})`}
+				{draft !== undefined && (
+					<span className="ml-auto flex items-center gap-2">
+						<span className={WHAT_IF}>What-if</span>
+						<Button onClick={() => onDraft(undefined)}>
+							{rule.defaultLimit === undefined ? 'Clear' : `Reset to ${source}`}
 						</Button>
-					)}
-				</span>
+					</span>
+				)}
 			</div>
 			<AlertChart
 				breaches={now.breaches}
 				limit={limit}
 				onLimit={setLimit}
 				rule={rule}
-				saved={saved.limit}
 				window={window}
 			/>
 		</div>

@@ -13,19 +13,21 @@ Run k6 load tests from Azure DevOps, see each run against its baseline, and foll
   saturated and the run banner names it; a saturated agent means the latency numbers may be the
   agent's.
 - **Alerts tab** on the run: every tracked metric (response time percentiles, failed requests,
-  throughput, server percent metrics) against its threshold, the ones that need attention first. The
-  chart shades each breach and marks on the time axis which ones lasted long enough to fire (by
-  default 30 s of k6 timeline, 2 minutes of server metrics) and which were brief spikes. Drag the
-  threshold or edit how long a breach must last to see what other values would have caught, then
-  save them for that load test or reset them. Defaults come from the test's own k6 thresholds; alert
-  thresholds never change the run's result.
+  throughput, server percent metrics) against its threshold, the ones that need attention first.
+  Setting a baseline sets every threshold: 25% past the level the baseline run held (1 point for
+  failed requests, and never above 90% for a server metric). Without a baseline they come from the
+  test's own k6 thresholds and defaults. The chart shades each breach and marks on the time axis
+  which ones lasted long enough to fire (30 s of k6 timeline, 2 minutes of server metrics) and which
+  were brief spikes. Drag the threshold or edit how long a breach must last to see what other values
+  would have caught; nothing is stored, and Reset goes back to the baseline. Alert thresholds never
+  change the run's result.
 - **Load tests hub** under Pipelines:
   - **Runs**: every run with its environment, scope, account, profile, slowest endpoint, p95, fail
     rate and result.
   - **Trends**: endpoint p95, screen p95, fail rate and requests per run.
   - **Alerts**: the same view for one load test over its last 20 runs, endpoint by endpoint. The
-    default threshold is the regression limit, and it fires when 2 runs in a row, or as many as you
-    set, are over it.
+    threshold is 25% above the baseline's p95, and it fires when 2 runs in a row are over it. Set or
+    replace the baseline right there.
   - **Baselines**: one baseline per environment, scope, profile and account. Set one from any run;
     history is kept.
   - **Start run**: queue the load-test pipeline with an environment, scope, profile, accounts, rate

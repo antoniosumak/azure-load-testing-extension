@@ -1,12 +1,13 @@
 import type { TBaseline, TLoadTestResult, TRunIndexEntry } from '../shared/contract.types.ts';
+import { promote } from '../src/ado/map.ts';
 import { regressionRules } from '../src/hub/logic.ts';
 import {
 	axisTop,
 	findBreaches,
 	fmtWindow,
+	heldLevel,
 	judge,
 	lineSegments,
-	overrideOf,
 	runRules,
 	sameSetting,
 	settingOf,
@@ -21,6 +22,7 @@ import { test } from 'node:test';
 const series = (values: Array<number | null>, o: Partial<TAlertRule> = {}): TAlertRule => ({
 	defaultWindow: 3,
 	fmt: String,
+	fromBaseline: false,
 	id: 'x',
 	labels: values.map((_, i) => `p${i}`),
 	limitNote: '',
@@ -157,23 +159,11 @@ test('across runs the window counts runs in a row', () => {
 	);
 });
 
-test('only what differs from the defaults is stored, and it reads back as the same setting', () => {
-	const rule = series([1], { defaultLimit: 100 });
-	const stored = (limit: number | undefined, window: number) => overrideOf(rule, { limit, window });
-	assert.equal(stored(100, 3), undefined);
-	assert.deepEqual(stored(100, 5), { window: 5 });
-	assert.deepEqual(stored(80, 3), { limit: 80 });
-	assert.deepEqual(stored(80, 5), { limit: 80, window: 5 });
-	assert.deepEqual(settingOf(rule, { window: 5 }), { limit: 100, window: 5 });
-	assert.deepEqual(settingOf(rule, stored(80, 5)), { limit: 80, window: 5 });
-	assert.deepEqual(settingOf(rule, undefined), { limit: 100, window: 3 });
-});
-
-test('a changed window alone is an unsaved change, and changing it back is not', () => {
-	const saved = { limit: 100, window: 3 };
-	assert.equal(sameSetting({ limit: 100, window: 4 }, saved), false);
-	assert.equal(sameSetting({ limit: 90, window: 3 }, saved), false);
-	assert.equal(sameSetting({ limit: 100, window: 3 }, saved), true);
+test('a changed window alone is a what-if, and changing it back is not', () => {
+	const own = settingOf(series([1], { defaultLimit: 100 }));
+	assert.equal(sameSetting({ limit: 100, window: 4 }, own), false);
+	assert.equal(sameSetting({ limit: 90, window: 3 }, own), false);
+	assert.equal(sameSetting({ limit: 100, window: 3 }, own), true);
 });
 
 test('a dragged limit stays on the chart and on a round step', () => {
@@ -181,17 +171,17 @@ test('a dragged limit stays on the chart and on a round step', () => {
 	assert.equal(snapLimit(-50, 4000), 0);
 	assert.equal(snapLimit(9999, 4000), 4000);
 	assert.equal(snapLimit(1.2345, 8), 1.23);
-	const rule = series([900]);
-	assert.equal(axisTop(rule, { limit: 1000, saved: 500 }), 1000);
-	assert.equal(axisTop(rule, { limit: 3000, saved: 500 }), 4000);
+	const rule = series([900], { defaultLimit: 500 });
+	assert.equal(axisTop(rule, 1000), 1000);
+	assert.equal(axisTop(rule, 3000), 4000);
 });
 
 const rate: TLoadTestResult = JSON.parse(
 	readFileSync(new URL('./fixtures/dashboard.rate.admin.json', import.meta.url), 'utf8')
 );
 
-test('run rules take the strictest k6 limit, and defaults where k6 has none', () => {
-	const rules = runRules({
+test('without a baseline run rules take the strictest k6 limit, and defaults where k6 has none', () => {
+	const watchedRun: TLoadTestResult = {
 		...rate,
 		meta: { ...rate.meta, durationS: 25 },
 		server: [
@@ -221,7 +211,8 @@ test('run rules take the strictest k6 limit, and defaults where k6 has none', ()
 			stepS: 10,
 			vus: [1, 1, 1]
 		}
-	});
+	};
+	const rules = runRules(watchedRun, undefined);
 	assert.deepEqual(
 		rules.map(r => [r.id, r.defaultLimit, r.side]),
 		[
@@ -244,11 +235,11 @@ test('run rules take the strictest k6 limit, and defaults where k6 has none', ()
 			[60, 120, 120, 's']
 		]
 	);
-	assert.deepEqual(runRules(rate), []);
+	assert.deepEqual(runRules(rate, undefined), []);
 });
 
 test('throughput skips the sliver of a bucket left when k6 stops just past a step', () => {
-	const [, , , , rps] = runRules({
+	const cutShort: TLoadTestResult = {
 		...rate,
 		meta: { ...rate.meta, durationS: 20 },
 		timeline: {
@@ -260,7 +251,8 @@ test('throughput skips the sliver of a bucket left when k6 stops just past a ste
 			stepS: 10,
 			vus: [1, 1, 1]
 		}
-	});
+	};
+	const [, , , , rps] = runRules(cutShort, undefined);
 	assert.deepEqual(rps.values, [8, 9, null]);
 });
 
@@ -308,5 +300,87 @@ test('regression rules put each endpoint against 25% over its baseline, oldest r
 			['GET b', undefined, [null, 5, 5]]
 		]
 	);
-	assert.equal(judge(rules[0], settingOf(rules[0], undefined)).state, 'firing');
+	assert.equal(judge(rules[0], settingOf(rules[0])).state, 'firing');
+});
+
+test('the held level is the most extreme one that lasted the whole window', () => {
+	assert.equal(heldLevel(series([1, 9, 1, 5, 6, 7, 1])), 5);
+	assert.equal(heldLevel(series([9, 1, 9, 5, 4, 3, 9], { side: 'below' })), 5);
+	assert.equal(heldLevel(series([4, null, 9, 9, null])), 9);
+	assert.equal(heldLevel(series([null])), undefined);
+});
+
+const watched = (o: { cpu: number; failed: number; p95: number; requests: number }) => ({
+	...rate,
+	meta: { ...rate.meta, durationS: 60 },
+	server: [
+		{
+			agent: false,
+			kind: 'App Service plan',
+			metrics: [{ avg: o.cpu, name: 'CPU', peak: o.cpu, points: [o.cpu, o.cpu] }],
+			name: 'plan'
+		}
+	],
+	thresholds: [{ condition: 'p(95)<9000', metric: 'http_req_duration', ok: true }],
+	timeline: {
+		failed: Array.from({ length: 6 }, () => o.failed),
+		p50: Array.from({ length: 6 }, () => o.p95 / 4),
+		p90: Array.from({ length: 6 }, () => o.p95 / 2),
+		p95: Array.from({ length: 6 }, () => o.p95),
+		requests: Array.from({ length: 6 }, () => o.requests),
+		stepS: 10,
+		vus: Array.from({ length: 6 }, () => 1)
+	}
+});
+const promoted = (result: TLoadTestResult) =>
+	promote({
+		build: {
+			buildNumber: '20261210.1',
+			definitionId: 1,
+			heavy: false,
+			id: 1,
+			requestedBy: '',
+			startedAt: '',
+			status: 'completed',
+			webUrl: ''
+		},
+		existing: undefined,
+		result,
+		setAt: '',
+		setBy: 'Antonio Šumak'
+	});
+const states = (rules: Array<TAlertRule>) => rules.map(r => judge(r, settingOf(r)).state);
+
+test('setting a baseline sets the threshold of every run metric, over the k6 limits', () => {
+	const good = watched({ cpu: 40, failed: 2, p95: 400, requests: 100 });
+	const baseline = promoted(good);
+	const own = runRules(good, baseline);
+	assert.deepEqual(
+		own.map(r => [r.id, r.defaultLimit]),
+		[
+			['p95', 500],
+			['p90', 250],
+			['p50', 125],
+			['failed', 3],
+			['rps', 7.5],
+			['server:plan:CPU', 50]
+		]
+	);
+	assert.ok(own.every(r => r.fromBaseline && r.limitNote.includes('#20261210.1')));
+	assert.deepEqual(new Set(states(own)), new Set(['healthy']));
+	const worse = watched({ cpu: 60, failed: 3, p95: 600, requests: 70 });
+	assert.deepEqual(new Set(states(runRules(worse, baseline))), new Set(['firing']));
+	assert.deepEqual(new Set(states(runRules(worse, promoted(worse)))), new Set(['healthy']));
+});
+
+test('a server threshold stays at saturation, however busy the baseline was', () => {
+	const busy = watched({ cpu: 85, failed: 0, p95: 400, requests: 100 });
+	assert.equal(runRules(busy, promoted(busy)).at(-1)?.defaultLimit, 90);
+});
+
+test('a baseline without metric levels leaves the k6 limits and defaults', () => {
+	const good = watched({ cpu: 40, failed: 0, p95: 400, requests: 100 });
+	const old: TBaseline = { ...promoted(good), levels: undefined };
+	assert.deepEqual(runRules(good, old), runRules(good, undefined));
+	assert.equal(runRules(good, old)[0].defaultLimit, 9000);
 });
