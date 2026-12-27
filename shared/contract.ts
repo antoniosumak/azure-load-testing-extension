@@ -114,3 +114,4 @@ export const RUNS_COLLECTION = 'runs';
 export const BASELINES_COLLECTION = 'baselines';
 export const CONFIG_COLLECTION = 'config';
 export const NOTES_COLLECTION = 'notes';
+export const ALERT_LIMITS_COLLECTION = 'alertLimits';

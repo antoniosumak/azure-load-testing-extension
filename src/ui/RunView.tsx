@@ -20,6 +20,7 @@ import type {
 } from '../../shared/contract.types.ts';
 import type { TBuildInfo } from '../ado/map.types.ts';
 import {
+	generateAlertLimitsQueryKey,
 	generateBaselinesQueryKey,
 	generateConfigQueryKey,
 	generateNotesQueryKey,
@@ -32,6 +33,7 @@ import {
 	getBuild,
 	getConfig,
 	indexBuild,
+	listAlertLimits,
 	listBaselines,
 	listNotes,
 	listRuns,
@@ -41,6 +43,8 @@ import {
 	setBaseline,
 	setNote
 } from '../data.ts';
+import { AlertPanel } from './AlertPanel.tsx';
+import { judge, runRules } from './alerts.ts';
 import { Button, StatusChip } from './controls.tsx';
 import {
 	endpointRows,
@@ -53,6 +57,7 @@ import {
 	fmtRps,
 	fmtTick,
 	fmtWhen,
+	plural,
 	profileLabel,
 	resultLabel,
 	scaleOf,
@@ -64,7 +69,7 @@ import {
 	splitMetric
 } from './format.ts';
 import type { TRow } from './format.types.ts';
-import { MetricsTab } from './MetricsTab.tsx';
+import { MetricsTab, TimelineEmpty } from './MetricsTab.tsx';
 
 // What the run is measured against: the baseline, or another run the user picked.
 interface TComparison {
@@ -83,6 +88,13 @@ const fmtDuration = (s: number) =>
 const ROW_LIMIT = 15;
 
 const POLL_MS = 30_000;
+
+const RUN_TABS = [
+	['endpoints', 'Endpoints'],
+	['alerts', 'Alerts'],
+	['metrics', 'Metrics']
+] as const;
+type TRunTab = (typeof RUN_TABS)[number][0];
 
 export function RunView({ buildId, inHub }: { buildId: number; inHub?: boolean }) {
 	const [picked, setPicked] = useState<string>();
@@ -216,10 +228,25 @@ function ResultView({
 	const busy = promote.isPending;
 	const [screen, setScreen] = useState<string>();
 	const [showAll, setShowAll] = useState(false);
-	const [tab, setTab] = useState<'endpoints' | 'metrics'>('endpoints');
+	const [tab, setTab] = useState<TRunTab>('endpoints');
 	const saturatedCount = (result.server ?? [])
 		.flatMap(r => r.metrics)
 		.filter(m => m.peak >= SATURATED).length;
+	const rules = runRules(result);
+	const alertLimits = useQuery({
+		queryFn: listAlertLimits,
+		queryKey: generateAlertLimitsQueryKey(),
+		select: all => all.find(l => l.key === key)?.limits
+	});
+	const firing = alertLimits.isPending
+		? 0
+		: rules.filter(r => judge(r, alertLimits.data?.[r.id] ?? r.defaultLimit).state === 'firing')
+				.length;
+	const tabNote = {
+		alerts: firing ? `${firing} firing` : undefined,
+		endpoints: undefined,
+		metrics: saturatedCount ? `${saturatedCount} saturated` : undefined
+	} satisfies Record<TRunTab, string | undefined>;
 	const appInsights = useQuery({
 		queryFn: getConfig,
 		queryKey: generateConfigQueryKey(),
@@ -531,7 +558,7 @@ function ResultView({
 			)}
 
 			<div aria-label="Run details" className="border-line mb-5 flex gap-1 border-b" role="tablist">
-				{(['endpoints', 'metrics'] as const).map(id => (
+				{RUN_TABS.map(([id, label]) => (
 					<button
 						aria-selected={tab === id}
 						className={`-mb-px h-10 border-b-2 px-3 text-sm ${tab === id ? 'border-accent font-semibold' : 'text-muted hover:text-fg border-transparent'}`}
@@ -540,17 +567,20 @@ function ResultView({
 						role="tab"
 						type="button"
 					>
-						{id === 'endpoints' ? 'Endpoints' : 'Metrics'}
-						{id === 'metrics' && saturatedCount > 0 && (
-							<span className="text-risk ml-1.5 font-semibold">{saturatedCount} saturated</span>
-						)}
+						{label}
+						{tabNote[id] && <span className="text-risk ml-1.5 font-semibold">{tabNote[id]}</span>}
 					</button>
 				))}
 			</div>
 			<div role="tabpanel">
-				{tab === 'metrics' ? (
-					<MetricsTab result={result} />
-				) : (
+				{tab === 'metrics' && <MetricsTab result={result} />}
+				{tab === 'alerts' && (
+					<div className="flex flex-col gap-4">
+						{rules.length > 0 && <AlertPanel limitsKey={key} rules={rules} />}
+						{!result.timeline && <TimelineEmpty wide />}
+					</div>
+				)}
+				{tab === 'endpoints' && (
 					<>
 						{multiScreen && !screen ? (
 							<BarTable
@@ -799,8 +829,6 @@ const Verdict = ({ ok }: { ok: boolean }) =>
 			Fail
 		</span>
 	);
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const Shell = ({ children }: { children: ReactNode }) => (
 	<div className="max-w-[1280px] p-6">{children}</div>

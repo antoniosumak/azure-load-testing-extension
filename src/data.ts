@@ -11,6 +11,7 @@ import {
 } from 'azure-devops-extension-sdk';
 
 import {
+	ALERT_LIMITS_COLLECTION,
 	ARTIFACT_PREFIX,
 	BASELINES_COLLECTION,
 	checkRun,
@@ -20,6 +21,7 @@ import {
 	RUNS_COLLECTION
 } from '../shared/contract.ts';
 import type {
+	TAlertLimits,
 	TBaseline,
 	TLoadTestResult,
 	TRunIndexEntry,
@@ -28,6 +30,7 @@ import type {
 } from '../shared/contract.types.ts';
 import {
 	attempt,
+	docId,
 	envValues,
 	isMissingDoc,
 	newestFirst,
@@ -316,6 +319,38 @@ export async function setNote(buildId: number, text: string): Promise<TRunNote> 
 		await dataManager()
 	).setDocument<TDoc<TRunNote>>(NOTES_COLLECTION, { ...note, __etag: -1 });
 	return note;
+}
+
+export const listAlertLimits = async (): Promise<Array<TAlertLimits>> =>
+	(await allDocs<TAlertLimits>(ALERT_LIMITS_COLLECTION)).map(({ __etag, ...l }) => l);
+
+// Saves one alert threshold, or drops it when `limit` is undefined so the rule's default applies again.
+// Rereads before writing and retries once, so two people saving different thresholds keep both.
+export async function setAlertLimit({
+	key,
+	limit,
+	ruleId
+}: {
+	key: string;
+	limit: number | undefined;
+	ruleId: string;
+}): Promise<void> {
+	const write = async () => {
+		const data = await dataManager();
+		const existing = (await allDocs<TAlertLimits>(ALERT_LIMITS_COLLECTION)).find(
+			l => l.key === key
+		);
+		const { [ruleId]: _old, ...limits } = existing?.limits ?? {};
+		if (limit !== undefined) {
+			limits[ruleId] = limit;
+		}
+		if (existing) {
+			await data.setDocument<TDoc<TAlertLimits>>(ALERT_LIMITS_COLLECTION, { ...existing, limits });
+		} else {
+			await data.createDocument(ALERT_LIMITS_COLLECTION, { id: docId(key), key, limits });
+		}
+	};
+	return write().catch(() => write());
 }
 
 export async function getConfig(): Promise<TConfig> {

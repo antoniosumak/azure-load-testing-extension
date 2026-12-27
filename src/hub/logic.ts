@@ -2,6 +2,7 @@ import {
 	ACCOUNTS,
 	epKey,
 	FREE_RATE_MAX,
+	P95_TOLERANCE,
 	PROFILES,
 	resultKey,
 	RUN_STATUSES,
@@ -15,6 +16,7 @@ import type {
 	TRunStatus,
 	TStartRunRequest
 } from '../../shared/contract.types.ts';
+import type { TAlertRule } from '../ui/alerts.types.ts';
 import type {
 	TBaselineRow,
 	TBox,
@@ -240,6 +242,49 @@ export function baselineValue({
 			? Math.max(0, ...b.screens.map(s => s.p95))
 			: b.endpoints.find(e => epKey(e) === endpoint)?.p95;
 	return value === undefined ? undefined : { ...b, value };
+}
+
+// --- Regression alerts ---
+
+const ALERT_RUNS = 20;
+const ALERT_WINDOW = 2; // runs in a row, so one noisy run does not fire
+
+const latestValue = (r: TAlertRule) => r.values.findLast(v => v !== null) ?? 0;
+
+export function regressionRules(
+	runs: Array<TRunIndexEntry>,
+	baseline: TBaseline | undefined
+): Array<TAlertRule> {
+	const shown = newestFirst(runs).slice(0, ALERT_RUNS).reverse();
+	const every = Math.ceil(shown.length / 8);
+	const base = new Map(baseline?.endpoints.map(e => [epKey(e), e.p95]));
+	const shared = {
+		fmt: fmtMs,
+		labels: shown.map(r => `#${r.buildNumber} · ${fmtWhen(r.startedAt)}`),
+		latest: true,
+		side: 'above',
+		span: Math.max(1, shown.length - 1),
+		sub: 'p95 per run',
+		ticks: shown.flatMap((r, at) => (at % every ? [] : [{ at, label: fmtDay(r.startedAt) }])),
+		unit: 'ms',
+		window: ALERT_WINDOW,
+		windowLabel: `${ALERT_WINDOW} runs`
+	} as const;
+	return endpointNames(shown)
+		.map((name): TAlertRule => {
+			const p95 = base.get(name);
+			return {
+				...shared,
+				defaultLimit: p95 && Math.round(p95 * (1 + P95_TOLERANCE)),
+				id: `endpoint:${name}`,
+				limitNote: p95
+					? `Default: ${P95_TOLERANCE * 100}% above baseline #${baseline!.buildNumber} (${fmtMs(p95)}).`
+					: 'No baseline for this endpoint.',
+				name: name.replace('|', ' · '),
+				values: shown.map(r => r.endpoints[name]?.p95 ?? null)
+			};
+		})
+		.sort((a, b) => latestValue(b) - latestValue(a));
 }
 
 // --- Baselines ---

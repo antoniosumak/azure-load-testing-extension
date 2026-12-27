@@ -101,6 +101,13 @@ export interface TRunNote {
 	text: string;
 }
 
+// Alert thresholds the project saved over the defaults, for one scope + profile + account + env.
+export interface TAlertLimits {
+	id: string;
+	key: string; // resultKey
+	limits: Record<string, number>; // by alert rule id
+}
+
 export type TRowStatus = 'ok' | 'regressed' | 'failing' | 'new';
 
 export type TRunStatus = 'ok' | 'regressed' | 'failing' | 'no-baseline';

@@ -12,6 +12,7 @@ import { canQueue, getConfig, listBaselines, listRuns, readRoute, writeRoute } f
 import type { TConfig } from '../data.types.ts';
 import { Button } from '../ui/controls.tsx';
 import { RunView } from '../ui/RunView.tsx';
+import { Alerts } from './Alerts.tsx';
 import { Baselines } from './Baselines.tsx';
 import type { TOpen } from './HubApp.types.ts';
 import { startEnvironments } from './logic.ts';
@@ -23,6 +24,7 @@ import { Trends } from './Trends.tsx';
 const PIVOTS = [
 	['runs', 'Runs'],
 	['trends', 'Trends'],
+	['alerts', 'Alerts'],
 	['baselines', 'Baselines']
 ] as const;
 type TPivot = (typeof PIVOTS)[number][0];
@@ -122,6 +124,9 @@ export function HubApp() {
 		}
 		if (baselines.isError) {
 			return <p className="text-risk">Could not load the baselines: {baselines.error.message}</p>;
+		}
+		if (pivot === 'alerts') {
+			return <Alerts baselines={baselines.data} open={open} runs={runs.data} />;
 		}
 		return <Baselines baselines={baselines.data} open={open} runs={runs.data} />;
 	})();

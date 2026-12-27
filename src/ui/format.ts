@@ -54,6 +54,7 @@ export function splitMetric(metric: string): { metric: string; tag?: string } {
 
 export const fmtPct = (pct: number) => `${pct.toFixed(1)}%`;
 export const fmtCount = (n: number) => n.toLocaleString('en-US');
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const fmtWhen = (iso: string) =>
 	new Date(iso).toLocaleString('en-US', {
 		day: 'numeric',

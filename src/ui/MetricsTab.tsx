@@ -107,7 +107,7 @@ function SectionHead({ legend, note, title }: { legend?: string; note: string; t
 	);
 }
 
-function TimelineEmpty({ wide }: { wide: boolean }) {
+export function TimelineEmpty({ wide }: { wide: boolean }) {
 	return (
 		<section className={`${PANEL} justify-center ${wide ? 'col-span-4' : 'col-span-3'}`}>
 			<h3 className="m-0 text-[14px] font-semibold">This run has no k6 request timeline</h3>
