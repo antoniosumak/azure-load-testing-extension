@@ -2,7 +2,7 @@
 	"manifestVersion": 1,
 	"id": "k6-load-tests",
 	"publisher": "Antonioumak",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"name": "Load tests (k6)",
 	"description": "Run k6 load tests from Azure DevOps, see each run against its baseline, and follow trends over time.",
 	"public": true,
