@@ -13,7 +13,7 @@ import {
 	generateTestsQueryKey
 } from '../data.queryKeys.ts';
 import { listEnvironments, listPipelines, listTests, navigate, setConfig } from '../data.ts';
-import type { TConfig, TPipelineEnvironments } from '../data.types.ts';
+import type { TAppInsightsLink, TConfig, TPipelineEnvironments } from '../data.types.ts';
 import { Button } from '../ui/controls.tsx';
 import { changeNote, defaultChecked, fmtDay, runStats, startEnvironments } from './logic.ts';
 
@@ -71,6 +71,7 @@ export function SettingsForm({
 	const pipelines = useQuery({ queryFn: listPipelines, queryKey: generatePipelinesQueryKey() });
 	const [pick, setPick] = useState(saved.definitionId);
 	const [checked, setChecked] = useState<Partial<Record<TListKey, Array<string>>>>({});
+	const [links, setLinks] = useState<Array<TAppInsightsLink>>(saved.appInsights ?? []);
 	const envs = useQuery({
 		queryFn: pick === undefined ? skipToken : () => listEnvironments(pick),
 		queryKey: generateEnvironmentsQueryKey(pick)
@@ -117,6 +118,14 @@ export function SettingsForm({
 			stats: scopeStats.get(`${key === 'screens' ? 'screen' : 'workflow'}:${v}`)
 		}));
 	const testsDir = envs.data ? `${yamlDir(envs.data.yamlFilename).slice(1)}/tests` : 'tests';
+	const keptLinks = links.filter(l => l.url.trim());
+	const linksChanged =
+		JSON.stringify(keptLinks) !==
+		JSON.stringify(saved.appInsights?.filter(l => l.url.trim()) ?? []);
+	const badLink = keptLinks.find(l => !/^https:\/\//.test(l.url.trim()));
+	const linkOf = (env: string) => links.find(l => l.env === env)?.url ?? '';
+	const setLink = (env: string, url: string) =>
+		setLinks(ls => [...ls.filter(l => l.env !== env), { env, url }]);
 
 	return (
 		<div className="flex max-w-[592px] flex-col gap-10 text-sm">
@@ -169,6 +178,38 @@ export function SettingsForm({
 							stats={envStats}
 						/>
 					</Group>
+					{environments.length > 0 && (
+						<Group
+							note="Runs in these environments get a View in App Insights button. Paste the page you want to land on, e.g. the resource's Performance blade."
+							title="Application Insights"
+						>
+							<ul className="border-line m-0 list-none rounded-[2px] border p-0">
+								{environments.map(env => (
+									<li
+										className="border-line flex h-11 items-center gap-3 border-b px-3 last:border-b-0"
+										key={env}
+									>
+										<label className="w-24 shrink-0" htmlFor={`ai-${env}`}>
+											{env}
+										</label>
+										<input
+											className="border-line-strong bg-card h-8 min-w-0 flex-1 rounded-[2px] border px-2"
+											id={`ai-${env}`}
+											onChange={e => setLink(env, e.target.value)}
+											placeholder="https://portal.azure.com/#@.../resource/.../performance"
+											type="url"
+											value={linkOf(env)}
+										/>
+									</li>
+								))}
+							</ul>
+							{badLink && (
+								<p className="text-risk m-0 text-[13px]" role="alert">
+									The {badLink.env} link must start with https://
+								</p>
+							)}
+						</Group>
+					)}
 					{(['screens', 'workflows'] as const).map(key => (
 						<Group
 							key={key}
@@ -194,11 +235,17 @@ export function SettingsForm({
 			<div className="flex items-center gap-2">
 				<Button
 					disabled={
-						!pick || envs.isPending || tests.isPending || save.isPending || (samePipeline && !note)
+						!pick ||
+						envs.isPending ||
+						tests.isPending ||
+						save.isPending ||
+						!!badLink ||
+						(samePipeline && !note && !linksChanged)
 					}
 					onClick={() =>
 						save.mutate({
 							...saved,
+							appInsights: keptLinks.map(l => ({ env: l.env, url: l.url.trim() })),
 							definitionId: pick,
 							// A YAML that could not be read keeps the saved values rather than wiping them.
 							environments: envs.data?.readError ? (saved.environments ?? []) : environments,
@@ -211,12 +258,12 @@ export function SettingsForm({
 					{save.isPending ? 'Saving...' : 'Save'}
 				</Button>
 				{onDone && <Button onClick={onDone}>Cancel</Button>}
-				{note && (
+				{(note || linksChanged) && (
 					<span className="flex items-center gap-2 pl-2 text-[13px]">
 						<span aria-hidden className="text-warn">
 							●
 						</span>
-						{note}
+						{note ?? 'App Insights links not saved'}
 					</span>
 				)}
 			</div>

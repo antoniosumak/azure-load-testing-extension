@@ -45,13 +45,20 @@ export interface TK6Summary {
 		scope?: string; // absent in summaries written before the pipeline passed SCOPE
 		test: string;
 	};
-	metrics: Record<string, { values: TValues }>;
+	metrics: Record<string, { thresholds?: Record<string, { ok: boolean }>; values: TValues }>;
+	root_group?: TK6Group;
 	state: { testRunDurationMs: number };
+}
+
+export interface TK6Group {
+	checks: Array<{ fails: number; name: string; passes: number }>;
+	groups: Array<TK6Group>;
 }
 
 export interface TK6Run {
 	dir: string;
 	hasReport: boolean;
+	samples?: TTimelineSamples;
 	summary: TK6Summary;
 }
 
@@ -71,4 +78,30 @@ export interface TDocError {
 export interface TTestCatalog {
 	screens: Array<string>;
 	workflows: Array<string>;
+}
+
+// `az monitor metrics list -o json` output, as the pipeline saves it under server/ in the results artifact.
+export interface TAzMetrics {
+	value?: Array<{
+		id: string; // .../providers/<namespace>/<type>/<name>/providers/Microsoft.Insights/metrics/<metric>
+		name: { localizedValue: string; value: string };
+		timeseries?: Array<{ data?: Array<{ average?: number; timeStamp: string }> }>;
+		unit?: string;
+	}>;
+}
+
+// One metric's raw points (ms epoch, percent) before they are cut to a result's time window.
+export interface TServerSeries {
+	agent: boolean;
+	kind: string;
+	metric: string;
+	name: string;
+	points: Array<{ t: number; v: number }>;
+}
+
+// The rows of a k6 `--out csv` file the Metrics tab charts, timestamps in ms epoch.
+export interface TTimelineSamples {
+	durations: Array<{ ms: number; t: number }>;
+	failed: Array<number>;
+	vus: Array<{ t: number; v: number }>;
 }

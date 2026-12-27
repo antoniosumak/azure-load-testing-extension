@@ -23,6 +23,8 @@ export interface TScreenMetrics {
 }
 
 export interface TLoadTestResult {
+	// checks and thresholds are optional: results converted before 0.5.0 (stored baselines) lack them.
+	checks?: Array<TCheck>;
 	endpoints: Array<TEndpointMetrics>;
 	meta: {
 		account: TAccount;
@@ -36,8 +38,67 @@ export interface TLoadTestResult {
 		startedAt: string; // ISO
 	};
 	screens: Array<TScreenMetrics>;
-	totals: { failed: number; requests: number; timeouts: number };
+	server?: Array<TServerResource>; // set when the pipeline published Azure Monitor metrics (0.6.0+)
+	thresholds?: Array<TThreshold>;
+	timeline?: TTimeline; // set when k6 wrote a timeline.csv next to summary.json (0.6.0+)
+	totals: {
+		failed: number;
+		peakVus?: number;
+		requests: number;
+		rps?: number; // achieved throughput, requests per second
+		timeouts: number;
+		ttfbP95?: number; // ms, k6 http_req_waiting
+	};
 	version: 1;
+}
+
+// A k6 threshold as the script declared it, e.g. metric "http_req_duration{name:POST Orders}", condition "p(95)<2000".
+export interface TThreshold {
+	condition: string;
+	metric: string;
+	ok: boolean;
+	test?: string; // set when the run merges several tests
+}
+
+// An Azure resource (or the k6 agent) during the run, from the artifact's server/ folder.
+export interface TServerResource {
+	agent: boolean; // the k6 load generator itself, not an Azure resource
+	kind: string; // e.g. "App Service plan"
+	metrics: Array<TServerMetric>;
+	name: string;
+}
+
+// A percent metric in 1-minute averages over the run; no points when Azure Monitor returned none.
+export interface TServerMetric {
+	avg: number;
+	name: string; // e.g. "CPU"
+	peak: number;
+	points: Array<number>;
+}
+
+// k6 samples in fixed buckets from the run's start; a bucket with no requests has null latencies.
+export interface TTimeline {
+	failed: Array<number>;
+	p50: Array<number | null>; // ms
+	p90: Array<number | null>;
+	p95: Array<number | null>;
+	requests: Array<number>;
+	stepS: number;
+	vus: Array<number>;
+}
+
+export interface TCheck {
+	fails: number;
+	name: string;
+	passes: number;
+}
+
+// A free-text note on one pipeline run, shared by the project.
+export interface TRunNote {
+	id: string; // the build id: a note belongs to the whole pipeline run
+	setAt: string;
+	setBy: string;
+	text: string;
 }
 
 export type TRowStatus = 'ok' | 'regressed' | 'failing' | 'new';
@@ -70,14 +131,17 @@ export interface TRunIndexEntry {
 	failPct: number;
 	heavy: boolean;
 	id: string; // `${buildId}.${resultKey}`
+	peakVus?: number;
 	profile: TProfile;
 	requestedBy: string;
 	requests: number;
+	rps?: number;
 	scope: string;
 	screenP95: number;
 	slowest?: { name: string; p95: number };
 	startedAt: string;
 	status: TRunStatus;
+	thresholdsFailed?: number;
 }
 
 export interface TBaselineRef {
@@ -94,6 +158,7 @@ export interface TBaseline extends TBaselineRef {
 	env: string;
 	history: Array<TBaselineRef>; // earlier baselines, newest first
 	id: string;
+	levels?: Record<string, number>; // what each of the run's alert metrics held, by rule id (0.7.0+)
 	profile: TProfile;
 	scope: string;
 	screens: Array<TScreenMetrics>;

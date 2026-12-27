@@ -14,3 +14,4 @@ export const generateResultsQueryKey = (buildId: number | undefined) =>
 	['results', buildId] as const;
 export const generateReportUrlQueryKey = (buildId: number, report: string | undefined) =>
 	['reportUrl', buildId, report] as const;
+export const generateNotesQueryKey = () => ['notes'] as const;

@@ -1,8 +1,13 @@
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import type { TRunIndexEntry } from '../../shared/contract.types.ts';
+import type { TBaseline, TRunIndexEntry, TRunNote } from '../../shared/contract.types.ts';
+import { generateNotesQueryKey } from '../data.queryKeys.ts';
+import { listNotes } from '../data.ts';
+import { fmtDelta, fmtDeltaPct } from '../ui/format.ts';
 import type { TOpen } from './HubApp.types.ts';
 import {
+	baselineValue,
 	chartGeometry,
 	defaultEndpoint,
 	endpointNames,
@@ -15,6 +20,9 @@ import {
 	fmtWhen,
 	METRICS,
 	newestFirst,
+	normalRange,
+	RANGE_RUNS,
+	STATUS_LABEL,
 	TIMEOUT_MS,
 	trendSeries,
 	yAxis
@@ -43,7 +51,16 @@ function caption({
 	return buildNumber ? `#${buildNumber}` : 'No runs';
 }
 
-export function Trends({ open, runs }: { open: TOpen; runs: Array<TRunIndexEntry> }) {
+export function Trends({
+	baselines,
+	open,
+	runs
+}: {
+	baselines: Array<TBaseline>;
+	open: TOpen;
+	runs: Array<TRunIndexEntry>;
+}) {
+	const notes = useQuery({ queryFn: listNotes, queryKey: generateNotesQueryKey() });
 	const latest = newestFirst(runs)[0];
 	const [f, setF] = useState<TRunFilter>({
 		account: latest?.account,
@@ -82,7 +99,7 @@ export function Trends({ open, runs }: { open: TOpen; runs: Array<TRunIndexEntry
 			<section className="border-line bg-card rounded-[4px] border">
 				<div
 					aria-label="Metric"
-					className="bg-subtle border-line grid grid-cols-4 border-b"
+					className="bg-subtle border-line grid grid-cols-5 border-b"
 					role="tablist"
 				>
 					{METRICS.map(m => {
@@ -129,7 +146,13 @@ export function Trends({ open, runs }: { open: TOpen; runs: Array<TRunIndexEntry
 						)}
 					</div>
 					{points.length ? (
-						<Chart metric={metric} open={open} points={points} />
+						<Chart
+							baseline={baselineValue({ baselines, endpoint, metric, runs: shown })}
+							metric={metric}
+							notes={notes.data ?? []}
+							open={open}
+							points={points}
+						/>
 					) : (
 						<p className="text-muted m-0 py-10 text-center text-[13px]">
 							No runs match these filters.
@@ -137,7 +160,8 @@ export function Trends({ open, runs }: { open: TOpen; runs: Array<TRunIndexEntry
 					)}
 					<p className="text-muted m-0 text-xs">
 						Each point is one run. Runs at different profiles are not like for like: filter by
-						profile to compare.
+						profile to compare. Normal range: the spread of the last {RANGE_RUNS} runs shown,
+						widened for run-to-run noise.
 					</p>
 				</div>
 			</section>
@@ -145,183 +169,336 @@ export function Trends({ open, runs }: { open: TOpen; runs: Array<TRunIndexEntry
 	);
 }
 
+const POINT_LOOK = {
+	failing: 'fill-risk',
+	'no-baseline': 'fill-muted',
+	ok: 'fill-ok',
+	regressed: 'fill-risk'
+} satisfies Record<TRunIndexEntry['status'], string>;
+
 function Chart({
+	baseline,
 	metric,
+	notes,
 	open,
 	points
 }: {
+	baseline: (TBaseline & { value: number }) | undefined;
 	metric: TMetric;
+	notes: Array<TRunNote>;
 	open: TOpen;
 	points: Array<TTrendPoint>;
 }) {
 	const [hover, setHover] = useState<number | null>(null);
-	const axis = yAxis(
-		points.map(p => p.value),
-		metric
-	);
-	const g = chartGeometry(
-		points.map(p => p.value),
-		{ box: BOX, yTop: axis.top }
-	);
+	const values = points.map(p => p.value);
+	const range = isP95Metric(metric) ? normalRange(values) : undefined;
+	const axis = yAxis([...values, range?.high ?? 0, baseline?.value ?? 0], metric);
+	const g = chartGeometry(values, { box: BOX, yTop: axis.top });
 	const every = Math.ceil(points.length / 12);
-	const cell = Math.min(40, g.step * 0.7);
 	const go = (p: TTrendPoint) => open(p.run.buildId, entryKey(p.run));
+	const noteOf = (p: TTrendPoint) => notes.find(n => n.id === String(p.run.buildId))?.text;
 	const tip = hover === null ? undefined : points[hover];
+	const failY = BOX.bottom + 64;
 
 	return (
-		<div className="relative">
-			<svg
-				aria-label={`${METRICS.find(m => m.id === metric)!.label} per run`}
-				className="tabular block text-[12px]"
-				viewBox={`0 0 ${W} ${H}`}
-				width="100%"
-			>
-				<defs>
-					<linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
-						<stop offset="0" style={{ stopColor: 'var(--color-accent)', stopOpacity: 0.28 }} />
-						<stop offset="1" style={{ stopColor: 'var(--color-accent)', stopOpacity: 0 }} />
-					</linearGradient>
-				</defs>
-				{axis.ticks.map(t => (
-					<g key={t}>
-						<line
-							className="stroke-line"
-							x1={BOX.left - 8}
-							x2={BOX.right + 24}
-							y1={g.y(t)}
-							y2={g.y(t)}
-						/>
-						<text className="fill-muted" dy="0.32em" textAnchor="end" x={BOX.left - 16} y={g.y(t)}>
-							{fmtMetric(metric, t)}
-						</text>
-					</g>
-				))}
-				{axis.timeout && (
-					<g className="text-risk">
-						<line
-							stroke="currentColor"
-							strokeDasharray="5 4"
-							x1={BOX.left - 8}
-							x2={BOX.right + 24}
-							y1={g.y(TIMEOUT_MS)}
-							y2={g.y(TIMEOUT_MS)}
-						/>
-						<text
-							className="font-semibold"
-							fill="currentColor"
-							textAnchor="end"
-							x={BOX.right + 24}
-							y={g.y(TIMEOUT_MS) - 6}
+		<div className="flex flex-col gap-3">
+			<div className="relative">
+				<svg
+					aria-label={`${METRICS.find(m => m.id === metric)!.label} per run`}
+					className="tabular block text-[12px]"
+					viewBox={`0 0 ${W} ${H}`}
+					width="100%"
+				>
+					<defs>
+						<linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
+							<stop offset="0" style={{ stopColor: 'var(--color-accent)', stopOpacity: 0.28 }} />
+							<stop offset="1" style={{ stopColor: 'var(--color-accent)', stopOpacity: 0 }} />
+						</linearGradient>
+					</defs>
+					{range && (
+						<rect
+							className="fill-muted"
+							fillOpacity={0.14}
+							height={g.y(range.low) - g.y(range.high)}
+							width={BOX.right + 24 - (BOX.left - 8)}
+							x={BOX.left - 8}
+							y={g.y(range.high)}
 						>
-							30 s server timeout
-						</text>
-					</g>
-				)}
-				<path d={g.area} fill="url(#trend-fill)" />
-				<path
-					className="stroke-accent"
-					d={g.line}
-					fill="none"
-					strokeLinejoin="round"
-					strokeWidth={2}
-				/>
-				{hover !== null && (
-					<line
-						className="stroke-line-strong"
-						strokeDasharray="3 3"
-						x1={g.xs[hover]}
-						x2={g.xs[hover]}
-						y1={BOX.top}
-						y2={BOX.bottom}
+							<title>{`Normal range ${fmtMetric(metric, range.low)} to ${fmtMetric(metric, range.high)}`}</title>
+						</rect>
+					)}
+					{axis.ticks.map(t => (
+						<g key={t}>
+							<line
+								className="stroke-line"
+								x1={BOX.left - 8}
+								x2={BOX.right + 24}
+								y1={g.y(t)}
+								y2={g.y(t)}
+							/>
+							<text
+								className="fill-muted"
+								dy="0.32em"
+								textAnchor="end"
+								x={BOX.left - 16}
+								y={g.y(t)}
+							>
+								{fmtMetric(metric, t)}
+							</text>
+						</g>
+					))}
+					{axis.timeout && (
+						<g className="text-risk">
+							<line
+								stroke="currentColor"
+								strokeDasharray="5 4"
+								x1={BOX.left - 8}
+								x2={BOX.right + 24}
+								y1={g.y(TIMEOUT_MS)}
+								y2={g.y(TIMEOUT_MS)}
+							/>
+							<text
+								className="font-semibold"
+								fill="currentColor"
+								textAnchor="end"
+								x={BOX.right + 24}
+								y={g.y(TIMEOUT_MS) - 6}
+							>
+								30 s server timeout
+							</text>
+						</g>
+					)}
+					{baseline && (
+						<line
+							className="stroke-fg"
+							strokeDasharray="6 4"
+							strokeOpacity={0.55}
+							x1={BOX.left - 8}
+							x2={BOX.right + 24}
+							y1={g.y(baseline.value)}
+							y2={g.y(baseline.value)}
+						/>
+					)}
+					<path d={g.area} fill="url(#trend-fill)" />
+					<path
+						className="stroke-accent"
+						d={g.line}
+						fill="none"
+						strokeLinejoin="round"
+						strokeWidth={2}
+					/>
+					{hover !== null && (
+						<line
+							className="stroke-line-strong"
+							x1={g.xs[hover]}
+							x2={g.xs[hover]}
+							y1={BOX.top}
+							y2={failY + 8}
+						/>
+					)}
+
+					<text className="fill-muted" dy="0.32em" textAnchor="end" x={BOX.left - 16} y={failY}>
+						Failed
+					</text>
+					{points.map((p, i) => {
+						const x = g.xs[i];
+						const fail = p.run.failPct;
+						const on = hover === i;
+						return (
+							<g key={p.run.id}>
+								{i % every === 0 && (
+									<text className="fill-muted" textAnchor="middle" x={x} y={BOX.bottom + 22}>
+										{fmtDay(p.run.startedAt)}
+										<tspan className="fill-fg font-semibold" dy="1.3em" x={x}>
+											{p.run.profile}
+										</tspan>
+									</text>
+								)}
+								{fail > 0 ? (
+									<>
+										<circle className="fill-fg" cx={x} cy={failY} r={on ? 5 : 4}>
+											<title>{`#${p.run.buildNumber}: ${fmtPct(fail)} of requests failed`}</title>
+										</circle>
+										<text className="fill-fg font-semibold" dy="0.32em" x={x + 8} y={failY}>
+											{fmtPct(fail)}
+										</text>
+									</>
+								) : (
+									<circle
+										className={on ? 'stroke-fg fill-card' : 'stroke-muted fill-card'}
+										cx={x}
+										cy={failY}
+										r={on ? 5 : 3.5}
+										strokeWidth={on ? 2 : 1.5}
+									>
+										<title>{`#${p.run.buildNumber}: no failed requests`}</title>
+									</circle>
+								)}
+								{noteOf(p) && (
+									<path
+										className="stroke-muted fill-card"
+										d={`M${x - 4},${g.ys[i] + 11} h6 l2,2 v6 h-8 Z`}
+										strokeWidth={1.2}
+									>
+										<title>{noteOf(p)}</title>
+									</path>
+								)}
+								<g
+									aria-label={`#${p.run.buildNumber}, ${fmtWhen(p.run.startedAt)}, ${p.run.profile}: ${fmtMetric(metric, p.value)}, ${STATUS_LABEL[p.run.status]}`}
+									className="group cursor-pointer outline-none"
+									onBlur={() => setHover(null)}
+									onClick={() => go(p)}
+									onFocus={() => setHover(i)}
+									onKeyDown={e => {
+										if (e.key === 'Enter' || e.key === ' ') {
+											e.preventDefault();
+											go(p);
+										}
+									}}
+									onMouseEnter={() => setHover(i)}
+									onMouseLeave={() => setHover(null)}
+									role="link"
+									tabIndex={0}
+								>
+									<rect
+										fill="transparent"
+										height={BOX.bottom - BOX.top}
+										width={g.step}
+										x={x - g.step / 2}
+										y={BOX.top}
+									/>
+									<circle
+										className={`stroke-card ${POINT_LOOK[p.run.status]} group-focus-visible:stroke-accent`}
+										cx={x}
+										cy={g.ys[i]}
+										r={on ? 8 : 5}
+										strokeWidth={on ? 3 : 2}
+									/>
+								</g>
+							</g>
+						);
+					})}
+				</svg>
+				{tip && hover !== null && (
+					<Tooltip
+						baseline={baseline}
+						left={(g.xs[hover] / W) * 100}
+						metric={metric}
+						note={noteOf(tip)}
+						point={tip}
+						top={(g.ys[hover] / H) * 100}
 					/>
 				)}
+			</div>
+			<Legend baseline={baseline} metric={metric} range={range} />
+		</div>
+	);
+}
 
-				<text className="fill-muted" textAnchor="end" x={BOX.left - 16} y={BOX.bottom + 64}>
-					Failed
-				</text>
-				{points.map((p, i) => {
-					const x = g.xs[i];
-					const fail = p.run.failPct;
-					return (
-						<g key={p.run.id}>
-							{i % every === 0 && (
-								<text className="fill-muted" textAnchor="middle" x={x} y={BOX.bottom + 22}>
-									{fmtDay(p.run.startedAt)}
-									<tspan className="fill-fg font-semibold" dy="1.3em" x={x}>
-										{p.run.profile}
-									</tspan>
-								</text>
-							)}
-							<rect
-								className={fail > 0 ? 'fill-risk' : 'fill-btn'}
-								fillOpacity={fail > 0 ? 0.25 + (0.75 * Math.min(fail, 100)) / 100 : 1}
-								height={22}
-								rx={2}
-								width={cell}
-								x={x - cell / 2}
-								y={BOX.bottom + 50}
-							>
-								<title>{`#${p.run.buildNumber}: ${fmtPct(fail)} failed`}</title>
-							</rect>
-							{(fail > 0 || i % every === 0) && (
-								<text
-									className={fail > 0 ? 'fill-risk font-semibold' : 'fill-muted'}
-									textAnchor="middle"
-									x={x}
-									y={BOX.bottom + 88}
-								>
-									{fmtPct(fail)}
-								</text>
-							)}
-							<g
-								aria-label={`#${p.run.buildNumber}, ${fmtWhen(p.run.startedAt)}, ${p.run.profile}: ${fmtMetric(metric, p.value)}`}
-								className="group cursor-pointer outline-none"
-								onBlur={() => setHover(null)}
-								onClick={() => go(p)}
-								onFocus={() => setHover(i)}
-								onKeyDown={e => {
-									if (e.key === 'Enter' || e.key === ' ') {
-										e.preventDefault();
-										go(p);
-									}
-								}}
-								onMouseEnter={() => setHover(i)}
-								onMouseLeave={() => setHover(null)}
-								role="link"
-								tabIndex={0}
-							>
-								<rect
-									fill="transparent"
-									height={BOX.bottom - BOX.top}
-									width={g.step}
-									x={x - g.step / 2}
-									y={BOX.top}
-								/>
-								<circle
-									className="stroke-accent fill-card group-focus-visible:fill-accent"
-									cx={x}
-									cy={g.ys[i]}
-									r={hover === i ? 6 : 4}
-									strokeWidth={2}
-								/>
-							</g>
-						</g>
-					);
-				})}
-			</svg>
-			{tip && hover !== null && (
-				<div
-					className="bg-card border-line tabular pointer-events-none absolute -mt-3 -translate-x-1/2 -translate-y-full rounded-[4px] border px-3 py-2 text-[13px] whitespace-nowrap shadow-md"
-					role="status"
-					style={{ left: `${(g.xs[hover] / W) * 100}%`, top: `${(g.ys[hover] / H) * 100}%` }}
-				>
-					<div className="font-semibold">#{tip.run.buildNumber}</div>
-					<div className="text-muted">
-						{fmtWhen(tip.run.startedAt)} · {tip.run.profile}
-					</div>
-					<div className="text-base font-semibold">{fmtMetric(metric, tip.value)}</div>
-				</div>
+const isP95Metric = (m: TMetric) => m === 'endpoint' || m === 'screen';
+
+function Tooltip({
+	baseline,
+	left,
+	metric,
+	note,
+	point: { run, value },
+	top
+}: {
+	baseline: (TBaseline & { value: number }) | undefined;
+	left: number;
+	metric: TMetric;
+	note: string | undefined;
+	point: TTrendPoint;
+	top: number;
+}) {
+	const bad = run.status === 'failing' || run.status === 'regressed';
+	const why = run.thresholdsFailed
+		? `${run.thresholdsFailed} k6 threshold${run.thresholdsFailed === 1 ? '' : 's'} failed`
+		: undefined;
+	const delta = baseline && isP95Metric(metric) && (
+		<>
+			{fmtDelta(value, baseline.value)} · {fmtDeltaPct(value, baseline.value)} vs baseline
+		</>
+	);
+	// Flip to the point's left in the right half so the card stays inside the chart.
+	const flip = left > 55;
+	let verdictLook = '';
+	if (bad) {
+		verdictLook = 'text-risk';
+	} else if (run.status === 'ok') {
+		verdictLook = 'text-ok-fg';
+	}
+	return (
+		<div
+			className={`bg-card border-line-strong tabular pointer-events-none absolute flex w-[272px] flex-col gap-1 rounded-[4px] border p-3 text-[12px] shadow-md ${flip ? '-translate-x-full' : ''}`}
+			role="status"
+			style={{
+				left: `calc(${left}% ${flip ? '-' : '+'} 14px)`,
+				top: `calc(${top}% + 14px)`
+			}}
+		>
+			<div className={`font-semibold ${verdictLook}`}>
+				{STATUS_LABEL[run.status]}
+				{why && ` · ${why}`}
+			</div>
+			<div className="text-muted">
+				{fmtWhen(run.startedAt)} · #{run.buildNumber} · {run.requestedBy}
+			</div>
+			<div className="flex items-baseline gap-2">
+				<span className="text-[14px] font-semibold">{fmtMetric(metric, value)}</span>
+				{delta && <span className="text-muted">{delta}</span>}
+			</div>
+			<div className="text-muted">
+				{run.failPct > 0 ? `${fmtPct(run.failPct)} of requests failed` : 'No failed requests'}
+			</div>
+			{note && <div className="text-muted">Note: {note}</div>}
+		</div>
+	);
+}
+
+const dot = (look: string) => <span className={`inline-block size-2.5 rounded-full ${look}`} />;
+
+function Legend({
+	baseline,
+	metric,
+	range
+}: {
+	baseline: (TBaseline & { value: number }) | undefined;
+	metric: TMetric;
+	range: { high: number; low: number } | undefined;
+}) {
+	const item = 'flex items-center gap-1.5';
+	return (
+		<div className="text-muted flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px]">
+			{range && (
+				<span className={item}>
+					<span className="bg-muted/15 inline-block h-3 w-4" />
+					Normal range {fmtMetric(metric, range.low)} to {fmtMetric(metric, range.high)}
+				</span>
 			)}
+			{baseline && (
+				<span className={item}>
+					<span className="border-fg/55 inline-block w-4 border-t border-dashed" />
+					Baseline #{baseline.buildNumber} · {fmtMetric(metric, baseline.value)}
+				</span>
+			)}
+			<span className={item}>
+				{dot('bg-ok')}
+				{STATUS_LABEL.ok}
+			</span>
+			<span className={item}>
+				{dot('bg-risk')}
+				Regressed or failing
+			</span>
+			<span className={item}>
+				{dot('bg-muted')}
+				{STATUS_LABEL['no-baseline']}
+			</span>
+			<span className={item}>
+				<span className="border-muted inline-block size-2.5 rounded-full border-[1.5px]" />
+				No failed requests
+			</span>
 		</div>
 	);
 }

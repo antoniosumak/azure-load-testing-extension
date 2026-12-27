@@ -1,6 +1,8 @@
 import type { TBaseline, TRunIndexEntry } from '../shared/contract.types.ts';
 import {
 	baselineCandidates,
+	baselineValue,
+	normalRange,
 	baselineRows,
 	baselineSummary,
 	changeNote,
@@ -302,4 +304,36 @@ test('changeNote names one change, counts several, and leads with a pipeline swi
 		changeNote({ current: ['uat'], pipeline: 'nightly', saved: ['uat'] }),
 		'Switches the hub to nightly'
 	);
+});
+
+test('normalRange: middle half of the last 10 values widened by one IQR; none below 5 runs', () => {
+	assert.equal(normalRange([1, 2, 3, 4]), undefined);
+	// Last 10 of 0..19 are 10..19: q1 12.25, q3 16.75, IQR 4.5.
+	assert.deepEqual(normalRange(Array.from({ length: 20 }, (_, i) => i)), {
+		high: 21.25,
+		low: 7.75
+	});
+	assert.equal(normalRange([1, 1, 1, 50, 50])?.low, 0);
+});
+
+test('baselineValue: only for one scope/profile/account/env and a p95 metric', () => {
+	const b: TBaseline = {
+		account: 'admin',
+		buildId: 9,
+		buildNumber: '20261209',
+		endpoints: [{ count: 1, failPct: 0, method: 'POST', name: UP, p50: 1, p95: 500 }],
+		env: 'uat',
+		history: [],
+		id: 'screen:dashboard.rate.admin.uat',
+		profile: 'rate',
+		scope: 'screen:dashboard',
+		screens: [{ count: 1, failPct: 0, name: 'dashboard', p50: 1, p95: 4000 }],
+		setAt: '',
+		setBy: ''
+	};
+	const of = { baselines: [b], endpoint: UP, runs: [rate] };
+	assert.equal(baselineValue({ ...of, metric: 'endpoint' })?.value, 500);
+	assert.equal(baselineValue({ ...of, metric: 'screen' })?.value, 4000);
+	assert.equal(baselineValue({ ...of, metric: 'fail' }), undefined);
+	assert.equal(baselineValue({ ...of, metric: 'endpoint', runs: [rate, vu50] }), undefined);
 });

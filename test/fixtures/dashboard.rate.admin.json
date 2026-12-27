@@ -1,291 +1,473 @@
 {
-  "version": 1,
-  "meta": {
-    "scope": "screen:dashboard",
-    "profile": "rate",
-    "account": "admin",
-    "role": "Administrator",
-    "env": "staging",
-    "startedAt": "2026-12-11T10:15:36Z",
-    "durationS": 420,
-    "params": {
-      "rate": 12,
-      "maxVus": 200
-    },
-    "reports": [
-      "dashboard.rate.2026-12-11-10-15-36/report.html"
-    ]
-  },
-  "totals": {
-    "requests": 3740,
-    "failed": 0,
-    "timeouts": 0
-  },
-  "screens": [
-    {
-      "name": "dashboard",
-      "count": 67,
-      "failPct": 0,
-      "p50": 3791.5,
-      "p95": 4929.3
-    }
-  ],
-  "endpoints": [
-    {
-      "name": "GET releaseNote",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 287.7,
-      "p95": 1172.3
-    },
-    {
-      "name": "GET notificationCenter",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 289,
-      "p95": 1111.3
-    },
-    {
-      "name": "GET KeyDates",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 714.6,
-      "p95": 1093.4
-    },
-    {
-      "name": "GET appPrefs team",
-      "method": "GET",
-      "count": 272,
-      "failPct": 0,
-      "p50": 200.8,
-      "p95": 1002.9
-    },
-    {
-      "name": "GET teamPreferences",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 200.6,
-      "p95": 980
-    },
-    {
-      "name": "GET CatalogCountyNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 462.6,
-      "p95": 907.5
-    },
-    {
-      "name": "GET CatalogPracticeNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 515.9,
-      "p95": 903.8
-    },
-    {
-      "name": "GET Privileges",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 761.9,
-      "p95": 867.1
-    },
-    {
-      "name": "GET teamInputPreferences",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 193.2,
-      "p95": 851.7
-    },
-    {
-      "name": "GET appPrefs user",
-      "method": "GET",
-      "count": 272,
-      "failPct": 0,
-      "p50": 273.8,
-      "p95": 832.2
-    },
-    {
-      "name": "GET Users/Directory",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 595.1,
-      "p95": 832.2
-    },
-    {
-      "name": "GET CatalogTypeNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 456.4,
-      "p95": 809
-    },
-    {
-      "name": "GET dashboardPrefs",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 433.1,
-      "p95": 799.5
-    },
-    {
-      "name": "POST orders/linked/bulk",
-      "method": "POST",
-      "count": 136,
-      "failPct": 0,
-      "p50": 205.5,
-      "p95": 714.1
-    },
-    {
-      "name": "GET CatalogIntendedUseNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 280.8,
-      "p95": 596.7
-    },
-    {
-      "name": "GET CatalogOptionNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 303.7,
-      "p95": 571.5
-    },
-    {
-      "name": "POST Filters",
-      "method": "POST",
-      "count": 68,
-      "failPct": 0,
-      "p50": 459.1,
-      "p95": 563.7
-    },
-    {
-      "name": "GET CatalogProductNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 251.1,
-      "p95": 562.6
-    },
-    {
-      "name": "POST Orders",
-      "method": "POST",
-      "count": 136,
-      "failPct": 0,
-      "p50": 397.2,
-      "p95": 552.5
-    },
-    {
-      "name": "GET userpreferences",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 198.1,
-      "p95": 484.7
-    },
-    {
-      "name": "GET CatalogIntervalNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 228.8,
-      "p95": 480.6
-    },
-    {
-      "name": "GET CatalogPlanNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 271.7,
-      "p95": 433.6
-    },
-    {
-      "name": "GET AreaTypeCodes",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 202.2,
-      "p95": 433.2
-    },
-    {
-      "name": "GET CatalogStateNames",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 204.7,
-      "p95": 431.3
-    },
-    {
-      "name": "GET Offerings/UnitOptions",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 208,
-      "p95": 337.9
-    },
-    {
-      "name": "GET recentlyOpened",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 195.3,
-      "p95": 328.9
-    },
-    {
-      "name": "GET Programs/Categories",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 216.9,
-      "p95": 322.9
-    },
-    {
-      "name": "GET persistedGrant",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 198.2,
-      "p95": 289
-    },
-    {
-      "name": "GET ExemptAreaCodes",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 202.1,
-      "p95": 276.6
-    },
-    {
-      "name": "GET Offerings/Categories",
-      "method": "GET",
-      "count": 68,
-      "failPct": 0,
-      "p50": 200.3,
-      "p95": 241.7
-    },
-    {
-      "name": "GET ProcessingCodes",
-      "method": "GET",
-      "count": 136,
-      "failPct": 0,
-      "p50": 201.7,
-      "p95": 234.8
-    },
-    {
-      "name": "GET CatalogYears",
-      "method": "GET",
-      "count": 0,
-      "failPct": 0,
-      "p50": 0,
-      "p95": 0
-    }
-  ]
+	"checks": [
+		{
+			"fails": 0,
+			"name": "GET appPrefs team 2xx",
+			"passes": 272
+		},
+		{
+			"fails": 0,
+			"name": "GET appPrefs user 2xx",
+			"passes": 272
+		},
+		{
+			"fails": 0,
+			"name": "GET AreaTypeCodes 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogCountyNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogIntendedUseNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogIntervalNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogOptionNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogPlanNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogPracticeNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogProductNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogStateNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET CatalogTypeNames 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET dashboardPrefs 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET ExemptAreaCodes 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET KeyDates 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET notificationCenter 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET Offerings/Categories 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET Offerings/UnitOptions 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET persistedGrant 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET Privileges 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET ProcessingCodes 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET Programs/Categories 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "GET recentlyOpened 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET releaseNote 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET teamInputPreferences 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET teamPreferences 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET userpreferences 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "GET Users/Directory 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "POST Filters 2xx",
+			"passes": 68
+		},
+		{
+			"fails": 0,
+			"name": "POST Orders 2xx",
+			"passes": 136
+		},
+		{
+			"fails": 0,
+			"name": "POST orders/linked/bulk 2xx",
+			"passes": 136
+		}
+	],
+	"endpoints": [
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET releaseNote",
+			"p50": 287.7,
+			"p95": 1172.3
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET notificationCenter",
+			"p50": 289,
+			"p95": 1111.3
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET KeyDates",
+			"p50": 714.6,
+			"p95": 1093.4
+		},
+		{
+			"count": 272,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET appPrefs team",
+			"p50": 200.8,
+			"p95": 1002.9
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET teamPreferences",
+			"p50": 200.6,
+			"p95": 980
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogCountyNames",
+			"p50": 462.6,
+			"p95": 907.5
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogPracticeNames",
+			"p50": 515.9,
+			"p95": 903.8
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET Privileges",
+			"p50": 761.9,
+			"p95": 867.1
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET teamInputPreferences",
+			"p50": 193.2,
+			"p95": 851.7
+		},
+		{
+			"count": 272,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET appPrefs user",
+			"p50": 273.8,
+			"p95": 832.2
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET Users/Directory",
+			"p50": 595.1,
+			"p95": 832.2
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogTypeNames",
+			"p50": 456.4,
+			"p95": 809
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET dashboardPrefs",
+			"p50": 433.1,
+			"p95": 799.5
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "POST",
+			"name": "POST orders/linked/bulk",
+			"p50": 205.5,
+			"p95": 714.1
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogIntendedUseNames",
+			"p50": 280.8,
+			"p95": 596.7
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogOptionNames",
+			"p50": 303.7,
+			"p95": 571.5
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "POST",
+			"name": "POST Filters",
+			"p50": 459.1,
+			"p95": 563.7
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogProductNames",
+			"p50": 251.1,
+			"p95": 562.6
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "POST",
+			"name": "POST Orders",
+			"p50": 397.2,
+			"p95": 552.5
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET userpreferences",
+			"p50": 198.1,
+			"p95": 484.7
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogIntervalNames",
+			"p50": 228.8,
+			"p95": 480.6
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogPlanNames",
+			"p50": 271.7,
+			"p95": 433.6
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET AreaTypeCodes",
+			"p50": 202.2,
+			"p95": 433.2
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogStateNames",
+			"p50": 204.7,
+			"p95": 431.3
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET Offerings/UnitOptions",
+			"p50": 208,
+			"p95": 337.9
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET recentlyOpened",
+			"p50": 195.3,
+			"p95": 328.9
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET Programs/Categories",
+			"p50": 216.9,
+			"p95": 322.9
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET persistedGrant",
+			"p50": 198.2,
+			"p95": 289
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET ExemptAreaCodes",
+			"p50": 202.1,
+			"p95": 276.6
+		},
+		{
+			"count": 68,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET Offerings/Categories",
+			"p50": 200.3,
+			"p95": 241.7
+		},
+		{
+			"count": 136,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET ProcessingCodes",
+			"p50": 201.7,
+			"p95": 234.8
+		},
+		{
+			"count": 0,
+			"failPct": 0,
+			"method": "GET",
+			"name": "GET CatalogYears",
+			"p50": 0,
+			"p95": 0
+		}
+	],
+	"meta": {
+		"account": "admin",
+		"durationS": 420,
+		"env": "staging",
+		"params": {
+			"rate": 12,
+			"maxVus": 200
+		},
+		"profile": "rate",
+		"reports": [
+			"dashboard.rate.2026-12-11-10-15-36/report.html"
+		],
+		"role": "Administrator",
+		"scope": "screen:dashboard",
+		"startedAt": "2026-12-11T10:15:36Z"
+	},
+	"screens": [
+		{
+			"count": 67,
+			"failPct": 0,
+			"name": "dashboard",
+			"p50": 3791.5,
+			"p95": 4929.3
+		}
+	],
+	"thresholds": [
+		{
+			"condition": "p(95)<2000",
+			"metric": "http_req_duration",
+			"ok": true
+		},
+		{
+			"condition": "p(95)<2000",
+			"metric": "http_req_duration{name:POST Orders}",
+			"ok": true
+		},
+		{
+			"condition": "rate<0.05",
+			"metric": "http_req_failed",
+			"ok": true
+		},
+		{
+			"condition": "rate<0.01",
+			"metric": "http_req_failed",
+			"ok": true
+		}
+	],
+	"totals": {
+		"failed": 0,
+		"peakVus": 24,
+		"requests": 3740,
+		"rps": 8.9,
+		"timeouts": 0,
+		"ttfbP95": 604.5
+	},
+	"version": 1
 }

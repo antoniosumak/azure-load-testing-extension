@@ -5,13 +5,19 @@ import {
 	endpointRows,
 	endpointsOfScreen,
 	fmtDelta,
+	fmtDeltaPct,
 	fmtMs,
+	fmtTickTime,
+	niceCeil,
+	splitMetric,
 	fmtTick,
 	resultLabel,
 	scaleOf,
 	screenRows,
 	shortName,
-	sortResults
+	serverNote,
+	sortResults,
+	timeTicks
 } from '../src/ui/format.ts';
 
 import assert from 'node:assert/strict';
@@ -121,4 +127,54 @@ test('picker: account first, then profile order; labels lead with role', () => {
 		['Administrator · smoke', 'Administrator · rate 12/min', 'Agent · rate 12/min']
 	);
 	assert.equal(resultLabel(rate, { withScope: true }), 'Administrator · Dashboard · rate 12/min');
+});
+
+test('delta percent and k6 metric names', () => {
+	assert.equal(fmtDeltaPct(2310, 1840), '+26%');
+	assert.equal(fmtDeltaPct(1830, 1840), '−1%');
+	assert.equal(fmtDeltaPct(1840, 1840), '0%');
+	assert.equal(fmtDeltaPct(5, undefined), undefined);
+	assert.deepEqual(splitMetric('http_req_duration{name:POST Orders}'), {
+		metric: 'http_req_duration',
+		tag: 'POST Orders'
+	});
+	assert.deepEqual(splitMetric('http_req_failed'), { metric: 'http_req_failed' });
+});
+
+const res = ({ agent = false, name, peak }: { agent?: boolean; name: string; peak: number }) => ({
+	agent,
+	kind: 'App Service plan',
+	metrics: [{ avg: 50, name: 'CPU', peak, points: [10, peak, 20] }],
+	name
+});
+
+test('serverNote: the saturated agent comes first, else the highest saturated resource, else nothing', () => {
+	assert.equal(serverNote(undefined), undefined);
+	assert.equal(
+		serverNote([res({ name: 'plan', peak: 89 }), res({ agent: true, name: 'k6 agent', peak: 40 })]),
+		undefined
+	);
+	assert.equal(
+		serverNote([res({ name: 'plan', peak: 91 }), res({ name: 'api', peak: 96 })]),
+		'api CPU peaked at 96% at 1m.'
+	);
+	assert.match(
+		serverNote([
+			res({ name: 'plan', peak: 96 }),
+			res({ agent: true, name: 'k6 agent', peak: 98 })
+		]) ?? '',
+		/^The k6 agent ran at 98% CPU/
+	);
+});
+
+test('timeTicks: one round step, at most four labels, none crowding the end', () => {
+	assert.deepEqual(timeTicks(450), [0, 120, 240, 360]);
+	assert.deepEqual(timeTicks(420), [0, 120, 240, 360]);
+	assert.deepEqual(timeTicks(65), [0, 20, 40]);
+	assert.deepEqual(timeTicks(3), [0]);
+	assert.deepEqual([0, 20, 90, 120, 3600].map(fmtTickTime), ['0', '20s', '1m 30s', '2m', '60m']);
+	assert.equal(niceCeil(2.31, 3), 3);
+	assert.equal(niceCeil(8.9, 2), 10);
+	assert.equal(niceCeil(2310, 3), 3000);
+	assert.equal(niceCeil(0, 2), 2);
 });

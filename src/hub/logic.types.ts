@@ -14,7 +14,7 @@ export interface TRunFilter {
 	status?: TRunStatus;
 }
 
-export type TMetric = 'endpoint' | 'screen' | 'fail' | 'requests';
+export type TMetric = 'endpoint' | 'screen' | 'fail' | 'rps' | 'requests';
 
 export interface TSeriesOf {
 	endpoint?: string;

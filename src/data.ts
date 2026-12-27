@@ -15,6 +15,7 @@ import {
 	BASELINES_COLLECTION,
 	checkRun,
 	CONFIG_COLLECTION,
+	NOTES_COLLECTION,
 	resultKey,
 	RUNS_COLLECTION
 } from '../shared/contract.ts';
@@ -22,6 +23,7 @@ import type {
 	TBaseline,
 	TLoadTestResult,
 	TRunIndexEntry,
+	TRunNote,
 	TStartRunRequest
 } from '../shared/contract.types.ts';
 import {
@@ -296,6 +298,24 @@ export async function setBaseline(build: TBuildInfo, r: TLoadTestResult): Promis
 		return next;
 	};
 	return write().catch(() => write());
+}
+
+// Notes live in their own collection: the runs index is rewritten whenever a run is viewed.
+export const listNotes = async (): Promise<Array<TRunNote>> =>
+	(await allDocs<TRunNote>(NOTES_COLLECTION)).map(({ __etag, ...n }) => n);
+
+// Last write wins: a note is one person's line, not a document people edit together. An empty text clears it.
+export async function setNote(buildId: number, text: string): Promise<TRunNote> {
+	const note = {
+		id: String(buildId),
+		setAt: new Date().toISOString(),
+		setBy: currentUser(),
+		text: text.trim()
+	};
+	await (
+		await dataManager()
+	).setDocument<TDoc<TRunNote>>(NOTES_COLLECTION, { ...note, __etag: -1 });
+	return note;
 }
 
 export async function getConfig(): Promise<TConfig> {

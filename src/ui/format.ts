@@ -2,6 +2,7 @@ import { PROFILES, epKey, rowStatus, scopeLabel } from '../../shared/contract.ts
 import type {
 	TEndpointMetrics,
 	TLoadTestResult,
+	TServerResource,
 	TScreenMetrics
 } from '../../shared/contract.types.ts';
 import type { TRow } from './format.types.ts';
@@ -31,8 +32,29 @@ export function fmtDelta(run: number, base: number | undefined): string {
 	return `${d > 0 ? '+' : '−'}${fmtMs(Math.abs(d))}`;
 }
 
+// Relative change, for the Δ column next to the ms delta: "+8%", "−12%", "0%".
+export function fmtDeltaPct(run: number, base: number | undefined): string | undefined {
+	if (!base) {
+		return undefined;
+	}
+	const pct = Math.round(((run - base) / base) * 100);
+	if (pct === 0) {
+		return '0%';
+	}
+	return `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
+}
+
+export const fmtRps = (rps: number) => `${rps < 10 ? rps.toFixed(1) : Math.round(rps)} req/s`;
+
+// "http_req_duration{name:POST Orders}" -> { metric: "http_req_duration", tag: "POST Orders" }.
+export function splitMetric(metric: string): { metric: string; tag?: string } {
+	const m = /^([^{]+)\{[^:]+:(.+)\}$/.exec(metric);
+	return m ? { metric: m[1], tag: m[2] } : { metric };
+}
+
 export const fmtPct = (pct: number) => `${pct.toFixed(1)}%`;
 export const fmtCount = (n: number) => n.toLocaleString('en-US');
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const fmtWhen = (iso: string) =>
 	new Date(iso).toLocaleString('en-US', {
 		day: 'numeric',
@@ -132,3 +154,52 @@ export const sortResults = (rs: Array<TLoadTestResult>) =>
 			PROFILES.indexOf(a.meta.profile) - PROFILES.indexOf(b.meta.profile) ||
 			a.meta.env.localeCompare(b.meta.env)
 	);
+
+export const SATURATED = 90; // percent; a server metric at or above it is saturated
+
+// The sentence the run's banner adds about the server: the agent first, since it puts every latency number in doubt.
+export function serverNote(server: Array<TServerResource> | undefined): string | undefined {
+	const peaks = (server ?? []).flatMap(r =>
+		r.metrics.filter(m => m.peak >= SATURATED).map(m => ({ m, r }))
+	);
+	const agent = peaks.find(p => p.r.agent);
+	if (agent) {
+		return `The k6 agent ran at ${agent.m.peak}% CPU, so latency may reflect the agent: rerun on a larger agent.`;
+	}
+	const top = peaks.sort((a, b) => b.m.peak - a.m.peak)[0];
+	return (
+		top &&
+		`${top.r.name} ${top.m.name} peaked at ${top.m.peak}% at ${top.m.points.indexOf(top.m.peak)}m.`
+	);
+}
+
+const TICK_STEPS_S = [5, 10, 15, 20, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
+
+// One set of time ticks for every chart of a run, at a round step giving at most four labels, none crowding the end.
+export function timeTicks(durationS: number): Array<number> {
+	const step = TICK_STEPS_S.find(s => s >= durationS / 4) ?? TICK_STEPS_S.at(-1)!;
+	const ticks = [];
+	for (let t = 0; t <= durationS - step / 2 || t === 0; t += step) {
+		ticks.push(t);
+	}
+	return ticks;
+}
+
+// "0", "20s", "2m", "1m 30s"
+export function fmtTickTime(s: number): string {
+	if (s === 0) {
+		return '0';
+	}
+	return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${s % 60 ? ` ${s % 60}s` : ''}`;
+}
+
+// The smallest 1/2/2.5/5 x 10^k step that fits `max` in `intervals` gridlines, times `intervals`.
+export function niceCeil(max: number, intervals: number): number {
+	const raw = max / intervals;
+	if (raw <= 0) {
+		return intervals;
+	}
+	const pow = 10 ** Math.floor(Math.log10(raw));
+	const step = [1, 2, 2.5, 5, 10].map(m => m * pow).find(s => s >= raw)!;
+	return step * intervals;
+}
