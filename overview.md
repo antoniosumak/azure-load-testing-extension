@@ -14,16 +14,18 @@ Run k6 load tests from Azure DevOps, see each run against its baseline, and foll
   agent's.
 - **Alerts tab** on the run: every tracked metric (response time percentiles, failed requests,
   throughput, server percent metrics) against its threshold, the ones that need attention first. The
-  chart shades each breach and marks on the time axis which ones lasted long enough to fire (30 s of
-  k6 timeline, 2 minutes of server metrics) and which were brief spikes. Drag the threshold to see
-  what another value would have caught, then save it for that load test or reset it. Defaults come
-  from the test's own k6 thresholds; alert thresholds never change the run's result.
+  chart shades each breach and marks on the time axis which ones lasted long enough to fire (by
+  default 30 s of k6 timeline, 2 minutes of server metrics) and which were brief spikes. Drag the
+  threshold or edit how long a breach must last to see what other values would have caught, then
+  save them for that load test or reset them. Defaults come from the test's own k6 thresholds; alert
+  thresholds never change the run's result.
 - **Load tests hub** under Pipelines:
   - **Runs**: every run with its environment, scope, account, profile, slowest endpoint, p95, fail
     rate and result.
   - **Trends**: endpoint p95, screen p95, fail rate and requests per run.
   - **Alerts**: the same view for one load test over its last 20 runs, endpoint by endpoint. The
-    default threshold is the regression limit, and it fires when 2 runs in a row are over it.
+    default threshold is the regression limit, and it fires when 2 runs in a row, or as many as you
+    set, are over it.
   - **Baselines**: one baseline per environment, scope, profile and account. Set one from any run;
     history is kept.
   - **Start run**: queue the load-test pipeline with an environment, scope, profile, accounts, rate

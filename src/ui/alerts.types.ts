@@ -3,21 +3,28 @@ export type TLimitSide = 'above' | 'below';
 // One tracked metric. Point i sits at i on an axis running 0..span; null is a point with no data.
 export interface TAlertRule {
 	defaultLimit?: number;
+	defaultWindow: number;
 	fmt: (v: number) => string;
 	id: string;
 	labels: Array<string>; // names each point in the tooltip: a moment of the run, or a run
 	latest?: boolean; // only a breach that reaches the last point needs attention
 	limitNote: string; // where the default limit comes from
 	max?: number; // fixed y maximum, e.g. 100 for percent
+	maxWindow: number;
 	name: string;
 	side: TLimitSide; // where a breach is: over a ceiling, or under a floor such as minimum throughput
 	span: number;
+	step: number; // how much of the window one point covers: its seconds, or 1 run
 	sub: string;
 	ticks: Array<{ at: number; label: string }>;
 	unit: string;
 	values: Array<number | null>;
-	window: number; // consecutive points past the limit before a breach fires
-	windowLabel: string; // the window in words, e.g. "30s"
+	windowUnit: 'runs' | 's';
+}
+
+export interface TAlertSetting {
+	limit: number | undefined;
+	window: number; // how long a breach lasts before it fires, in the rule's windowUnit
 }
 
 export interface TBreach {

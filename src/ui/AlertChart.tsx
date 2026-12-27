@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { axisTop, lineSegments, nudgeLimit, snapLimit, Y_INTERVALS } from './alerts.ts';
+import { axisTop, fmtWindow, lineSegments, nudgeLimit, snapLimit, Y_INTERVALS } from './alerts.ts';
 import type { TAlertRule, TBreach } from './alerts.types.ts';
 
 const VIEW_W = 1000; // svg x units; the plot stretches to its box
@@ -23,13 +23,15 @@ export function AlertChart({
 	limit,
 	onLimit,
 	rule,
-	saved
+	saved,
+	window
 }: {
 	breaches: Array<TBreach>;
 	limit: number | undefined;
 	onLimit: (limit: number) => void;
 	rule: TAlertRule;
 	saved: number | undefined;
+	window: number;
 }) {
 	const [hover, setHover] = useState<number>();
 	// Holds the scale still while dragging, so the line stays under the pointer.
@@ -40,6 +42,7 @@ export function AlertChart({
 	const path = (points: Array<[number, number]>) =>
 		points.map(([at, v], i) => `${i ? 'L' : 'M'}${share(at) * VIEW_W} ${y(v)}`).join('');
 	const rows = Array.from({ length: Y_INTERVALS + 1 }, (_, k) => k / Y_INTERVALS);
+	const shorter = `Shorter than ${fmtWindow(rule, window)}`;
 	const spans = breaches
 		.filter(b => b.fires)
 		.map(b => `${rule.labels[b.first]} to ${rule.labels[b.last]}`);
@@ -121,7 +124,7 @@ export function AlertChart({
 									left: `min(${share(b.from) * 100}%, 100% - 6px)`,
 									width: `${(share(b.to) - share(b.from)) * 100}%`
 								}}
-								title={`${b.fires ? 'Would fire' : `Shorter than ${rule.windowLabel}`}: ${rule.labels[b.first]}`}
+								title={`${b.fires ? 'Would fire' : shorter}: ${rule.labels[b.first]}`}
 							/>
 						))}
 						{hover !== undefined && !drag && (
@@ -198,7 +201,7 @@ export function AlertChart({
 				</span>
 				<span className="flex items-center gap-1.5">
 					<span className={`inline-block h-2 w-4 rounded-[1px] ${HOLLOW}`} />
-					Shorter than {rule.windowLabel}
+					{shorter}
 				</span>
 			</div>
 		</div>

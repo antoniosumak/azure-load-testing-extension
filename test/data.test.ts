@@ -14,6 +14,7 @@ import {
 	toIndexEntries,
 	toResults,
 	envValues,
+	withAlertOverride,
 	yamlDir
 } from '../src/ado/map.ts';
 import type { TAdoBuild, TBuildInfo, TK6Summary } from '../src/ado/map.types.ts';
@@ -646,6 +647,17 @@ test('envValues reads the env parameter values from the pipeline YAML', () => {
 	]);
 	assert.deepEqual(envValues('parameters:\n- name: env\n  type: string\n'), []);
 	assert.deepEqual(envValues('jobs: []\n'), []);
+});
+
+test('saving one alert override keeps the others, and saving none drops it', () => {
+	const doc = { id: 'a', key: 'k', limits: { p90: { limit: 5 }, p95: { limit: 1, window: 60 } } };
+	assert.deepEqual(withAlertOverride(doc, { override: { window: 20 }, ruleId: 'p95' }), {
+		...doc,
+		limits: { p90: { limit: 5 }, p95: { window: 20 } }
+	});
+	assert.deepEqual(withAlertOverride(doc, { override: undefined, ruleId: 'p95' }).limits, {
+		p90: { limit: 5 }
+	});
 });
 
 test('placeholder thresholds (max>=0, rate>=0) are dropped; a failed one fails the run', () => {

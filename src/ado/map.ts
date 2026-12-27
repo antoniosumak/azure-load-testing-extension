@@ -11,6 +11,8 @@ import {
 } from '../../shared/contract.ts';
 import type {
 	TAccount,
+	TAlertLimits,
+	TAlertOverride,
 	TBaseline,
 	TBaselineRef,
 	TEndpointMetrics,
@@ -568,6 +570,18 @@ export function runParameters({
 		...(target && { target }),
 		vus: String(r.vus)
 	};
+}
+
+// The alert limits document with one rule's override replaced, or dropped when it is undefined.
+export function withAlertOverride(
+	doc: TAlertLimits,
+	{ override, ruleId }: { override: TAlertOverride | undefined; ruleId: string }
+): TAlertLimits {
+	const { [ruleId]: _old, ...limits } = doc.limits;
+	if (override) {
+		limits[ruleId] = override;
+	}
+	return { ...doc, limits };
 }
 
 // Extension Data Service document ids are capped at 50 chars; longer keys keep a readable prefix plus a hash.

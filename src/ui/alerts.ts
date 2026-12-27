@@ -1,22 +1,51 @@
 import { FAIL_TOLERANCE_PT } from '../../shared/contract.ts';
-import type { TLoadTestResult } from '../../shared/contract.types.ts';
+import type { TAlertOverride, TLoadTestResult } from '../../shared/contract.types.ts';
 import type {
 	TAlertRule,
+	TAlertSetting,
 	TAlertState,
 	TAlertVerdict,
 	TBreach,
 	TLimitSide
 } from './alerts.types.ts';
-import { SATURATED, fmtMs, fmtPct, fmtTickTime, niceCeil, timeTicks } from './format.ts';
+import { SATURATED, fmtMs, fmtPct, fmtTickTime, niceCeil, plural, timeTicks } from './format.ts';
 
 const K6_WINDOW = 3; // timeline buckets
-const SERVER_WINDOW = 2; // 1-minute averages
+const SERVER_STEP_S = 60;
+const SERVER_WINDOW_S = 2 * SERVER_STEP_S;
+
+// What a rule is judged by: the project's saved override over the rule's defaults.
+export const settingOf = (rule: TAlertRule, saved: TAlertOverride | undefined): TAlertSetting => ({
+	limit: saved?.limit ?? rule.defaultLimit,
+	window: saved?.window ?? rule.defaultWindow
+});
+
+// The part of a setting worth storing; undefined when it is all default.
+export function overrideOf(
+	rule: TAlertRule,
+	{ limit, window }: TAlertSetting
+): TAlertOverride | undefined {
+	const override: TAlertOverride = {};
+	if (limit !== undefined && limit !== rule.defaultLimit) {
+		override.limit = limit;
+	}
+	if (window !== rule.defaultWindow) {
+		override.window = window;
+	}
+	return Object.keys(override).length ? override : undefined;
+}
+
+export const sameSetting = (a: TAlertSetting, b: TAlertSetting) =>
+	a.limit === b.limit && a.window === b.window;
+
+export const fmtWindow = ({ windowUnit }: Pick<TAlertRule, 'windowUnit'>, window: number) =>
+	windowUnit === 's' ? fmtTickTime(window) : plural(window, 'run');
 
 // Every stretch past the limit. Its edges are where the drawn line crosses the limit, but only whole points count
 // towards the window, so a steep single-point spike cannot fire by looking wide.
 export function findBreaches(
-	{ side, span, values, window }: Pick<TAlertRule, 'side' | 'span' | 'values' | 'window'>,
-	limit: number
+	{ side, span, step, values }: Pick<TAlertRule, 'side' | 'span' | 'step' | 'values'>,
+	{ limit, window }: { limit: number; window: number }
 ): Array<TBreach> {
 	const past = (v: number | null | undefined) =>
 		v !== null && v !== undefined && (side === 'above' ? v > limit : v < limit);
@@ -47,7 +76,7 @@ export function findBreaches(
 			);
 		const held: Array<[number, number]> = end === undefined ? [[to, inside.at(-1)![1]]] : [];
 		breaches.push({
-			fires: last - first + 1 >= window,
+			fires: (last - first + 1) * step >= window,
 			first,
 			from,
 			last,
@@ -79,11 +108,11 @@ export function lineSegments({
 	return segments;
 }
 
-export function judge(rule: TAlertRule, limit: number | undefined): TAlertVerdict {
+export function judge(rule: TAlertRule, { limit, window }: TAlertSetting): TAlertVerdict {
 	if (limit === undefined) {
 		return { breaches: [], brief: 0, fires: 0, state: 'muted' };
 	}
-	const breaches = findBreaches(rule, limit);
+	const breaches = findBreaches(rule, { limit, window });
 	const firing = breaches.filter(b => b.fires);
 	const open = rule.latest ? firing.filter(b => b.last === rule.values.length - 1) : firing;
 	let state: TAlertState = 'healthy';
@@ -128,21 +157,35 @@ const fmtRate = (v: number) => `${Number(v.toFixed(2))} req/s`;
 // What one run is watched for: the k6 timeline against the test's own limits, and each server metric against saturation.
 export function runRules(result: TLoadTestResult): Array<TAlertRule> {
 	const { durationS } = result.meta;
-	const axisOf = (stepS: number, points: number) => ({
+	const axisOf = ({
+		defaultWindow,
+		points,
+		stepS
+	}: {
+		defaultWindow: number;
+		points: number;
+		stepS: number;
+	}) => ({
+		defaultWindow,
 		labels: Array.from({ length: points }, (_, i) =>
 			i ? `${fmtTickTime(i * stepS)} into the run` : 'Start of the run'
 		),
+		maxWindow: Math.max(defaultWindow, Math.ceil(durationS / stepS) * stepS),
 		span: Math.max(1, durationS / stepS),
-		ticks: timeTicks(durationS).map(t => ({ at: t / stepS, label: fmtTickTime(t) }))
+		step: stepS,
+		ticks: timeTicks(durationS).map(t => ({ at: t / stepS, label: fmtTickTime(t) })),
+		windowUnit: 's' as const
 	});
 	const rules: Array<TAlertRule> = [];
 	const t = result.timeline;
 	if (t) {
 		const shared = {
-			...axisOf(t.stepS, t.requests.length),
-			sub: 'All requests',
-			window: K6_WINDOW,
-			windowLabel: fmtTickTime(K6_WINDOW * t.stepS)
+			...axisOf({
+				defaultWindow: K6_WINDOW * t.stepS,
+				points: t.requests.length,
+				stepS: t.stepS
+			}),
+			sub: 'All requests'
 		};
 		const latency = (
 			[
@@ -203,7 +246,11 @@ export function runRules(result: TLoadTestResult): Array<TAlertRule> {
 	for (const r of result.server ?? []) {
 		for (const m of r.metrics) {
 			rules.push({
-				...axisOf(60, m.points.length),
+				...axisOf({
+					defaultWindow: SERVER_WINDOW_S,
+					points: m.points.length,
+					stepS: SERVER_STEP_S
+				}),
 				defaultLimit: SATURATED,
 				fmt: fmtShare,
 				id: `server:${r.name}:${m.name}`,
@@ -213,9 +260,7 @@ export function runRules(result: TLoadTestResult): Array<TAlertRule> {
 				side: 'above',
 				sub: r.agent ? 'Pipeline agent' : r.kind,
 				unit: '%',
-				values: m.points,
-				window: SERVER_WINDOW,
-				windowLabel: fmtTickTime(SERVER_WINDOW * 60)
+				values: m.points
 			});
 		}
 	}

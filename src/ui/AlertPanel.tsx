@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { generateAlertLimitsQueryKey } from '../data.queryKeys.ts';
 import { listAlertLimits, setAlertLimit } from '../data.ts';
 import { AlertChart } from './AlertChart.tsx';
-import { judge, startingLimit } from './alerts.ts';
-import type { TAlertRule, TAlertState, TAlertVerdict } from './alerts.types.ts';
+import { fmtWindow, judge, overrideOf, sameSetting, settingOf, startingLimit } from './alerts.ts';
+import type { TAlertRule, TAlertSetting, TAlertState, TAlertVerdict } from './alerts.types.ts';
 import { Button } from './controls.tsx';
 import { plural } from './format.ts';
 
@@ -27,21 +28,21 @@ const PILL = 'shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold';
 const UNSAVED = `${PILL} bg-accent/12 text-accent`;
 
 interface TWatched {
-	draft: number | undefined; // the what-if threshold, until it is saved or reset
+	draft: TAlertSetting | undefined; // the what-if threshold and window, until saved or reset
 	now: TAlertVerdict;
 	rule: TAlertRule;
-	saved: number | undefined;
+	saved: TAlertSetting;
 	savedVerdict: TAlertVerdict;
 }
 
 const fmtBreaches = (n: number) => `${n} ${n === 1 ? 'breach' : 'breaches'}`;
 const needsAttention = (v: TAlertVerdict) => v.state === 'firing';
 
-// Every tracked metric on the left, the picked one's chart on the right. Dragging a threshold is a what-if:
+// Every tracked metric on the left, the picked one's chart on the right. Changing a threshold or its window is a what-if:
 // nothing is stored until Save.
 export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Array<TAlertRule> }) {
 	const [pickedId, setPickedId] = useState<string>();
-	const [drafts, setDrafts] = useState<ReadonlyMap<string, number>>(new Map());
+	const [drafts, setDrafts] = useState<ReadonlyMap<string, TAlertSetting>>(new Map());
 	const limits = useQuery({
 		queryFn: listAlertLimits,
 		queryKey: generateAlertLimitsQueryKey(),
@@ -52,7 +53,7 @@ export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Arr
 	}
 	const watched = rules
 		.map((rule): TWatched => {
-			const saved = limits.data?.[rule.id] ?? rule.defaultLimit;
+			const saved = settingOf(rule, limits.data?.[rule.id]);
 			const draft = drafts.get(rule.id);
 			const savedVerdict = judge(rule, saved);
 			return {
@@ -67,13 +68,13 @@ export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Arr
 	const picked = watched.find(w => w.rule.id === pickedId) ?? watched[0];
 	const attention = watched.filter(w => needsAttention(w.now)).length;
 	const savedAttention = watched.filter(w => needsAttention(w.savedVerdict)).length;
-	const setDraft = (id: string, limit: number | undefined) =>
+	const setDraft = (id: string, setting: TAlertSetting | undefined) =>
 		setDrafts(prev => {
 			const next = new Map(prev);
-			if (limit === undefined) {
+			if (setting === undefined) {
 				next.delete(id);
 			} else {
-				next.set(id, limit);
+				next.set(id, setting);
 			}
 			return next;
 		});
@@ -99,19 +100,28 @@ export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Arr
 					Couldn&apos;t load the saved thresholds, so these are the defaults: {limits.error.message}
 				</p>
 			)}
-			<div className="grid grid-cols-[320px_minmax(0,1fr)]">
-				<ul className="border-line m-0 max-h-[480px] list-none overflow-y-auto border-r p-0">
-					{watched.map(w => (
-						<li className="border-line border-b last:border-b-0" key={w.rule.id}>
-							<RuleRow onPick={() => setPickedId(w.rule.id)} selected={w === picked} watched={w} />
-						</li>
-					))}
-				</ul>
+			<div className="grid grid-cols-[352px_minmax(0,1fr)]">
+				<FadingScroller>
+					<ul className="m-0 list-none p-0">
+						{watched.map(w => (
+							<li className="border-line border-b last:border-b-0" key={w.rule.id}>
+								<RuleRow
+									onPick={() => setPickedId(w.rule.id)}
+									selected={w === picked}
+									watched={w}
+								/>
+							</li>
+						))}
+					</ul>
+				</FadingScroller>
 				<RuleDetail
 					customised={limits.data?.[picked.rule.id] !== undefined}
 					key={picked.rule.id}
 					limitsKey={limitsKey}
-					onDraft={limit => setDraft(picked.rule.id, limit === picked.saved ? undefined : limit)}
+					onDraft={draft =>
+						setDraft(picked.rule.id, draft && sameSetting(draft, picked.saved) ? undefined : draft)
+					}
+					onSave={() => setPickedId(picked.rule.id)}
 					watched={picked}
 				/>
 			</div>
@@ -119,9 +129,44 @@ export function AlertPanel({ limitsKey, rules }: { limitsKey: string; rules: Arr
 	);
 }
 
+const FADE =
+	'from-card pointer-events-none absolute inset-x-0 h-14 to-transparent transition-opacity duration-150';
+
+// A list that fades at an edge while more of it is hidden past that edge.
+function FadingScroller({ children }: { children: ReactNode }) {
+	const [more, setMore] = useState({ above: false, below: false });
+	const watchEdges = useCallback((scroller: HTMLDivElement) => {
+		const observer = new IntersectionObserver(
+			entries => {
+				for (const { isIntersecting, target } of entries) {
+					const edge = target === scroller.firstElementChild ? 'above' : 'below';
+					setMore(prev => ({ ...prev, [edge]: !isIntersecting }));
+				}
+			},
+			{ root: scroller, rootMargin: '2px' }
+		);
+		observer.observe(scroller.firstElementChild!);
+		observer.observe(scroller.lastElementChild!);
+		return () => observer.disconnect();
+	}, []);
+	return (
+		<div className="border-line relative border-r">
+			<div className="max-h-[550px] scroll-py-14 overflow-y-auto" ref={watchEdges}>
+				<div />
+				{children}
+				<div />
+			</div>
+			<div className={`${FADE} top-0 bg-linear-to-b ${more.above ? '' : 'opacity-0'}`} />
+			<div className={`${FADE} bottom-0 bg-linear-to-t ${more.below ? '' : 'opacity-0'}`} />
+		</div>
+	);
+}
+
 const blip = (rule: TAlertRule) => (rule.side === 'above' ? 'spike' : 'dip');
-const condition = (rule: TAlertRule, limit: number) =>
-	`${rule.side} ${rule.fmt(limit)} for ${rule.windowLabel}`;
+const condition = (rule: TAlertRule, { limit, window }: TAlertSetting) =>
+	limit === undefined
+		? undefined
+		: `${rule.side} ${rule.fmt(limit)} for ${fmtWindow(rule, window)}`;
 
 function RuleRow({
 	onPick,
@@ -132,7 +177,6 @@ function RuleRow({
 	selected: boolean;
 	watched: TWatched;
 }) {
-	const limit = draft ?? saved;
 	const firing = needsAttention(now);
 	const stateLabel = now.state === 'brief' ? `Brief ${blip(rule)}` : STATE_LABEL[now.state];
 	return (
@@ -148,7 +192,7 @@ function RuleRow({
 					{rule.name}
 				</span>
 				<span className="text-muted tabular block truncate text-[12px]">
-					{limit === undefined ? rule.sub : condition(rule, limit)}
+					{condition(rule, draft ?? saved) ?? rule.sub}
 				</span>
 			</span>
 			{draft !== undefined && <span className={UNSAVED}>Unsaved</span>}
@@ -163,23 +207,32 @@ function RuleDetail({
 	customised,
 	limitsKey,
 	onDraft,
+	onSave,
 	watched: { draft, now, rule, saved, savedVerdict }
 }: {
 	customised: boolean;
 	limitsKey: string;
-	onDraft: (limit: number | undefined) => void;
+	onDraft: (setting: TAlertSetting | undefined) => void;
+	onSave: () => void; // keeps this metric picked when its new verdict re-sorts the list
 	watched: TWatched;
 }) {
 	const queryClient = useQueryClient();
 	const save = useMutation({
-		mutationFn: (limit: number | undefined) =>
-			setAlertLimit({ key: limitsKey, limit, ruleId: rule.id }),
+		mutationFn: (setting: TAlertSetting | undefined) =>
+			setAlertLimit({
+				key: limitsKey,
+				override: setting && overrideOf(rule, setting),
+				ruleId: rule.id
+			}),
+		onMutate: onSave,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: generateAlertLimitsQueryKey() });
 			onDraft(undefined);
 		}
 	});
-	const limit = draft ?? saved;
+	const setting = draft ?? saved;
+	const { limit, window } = setting;
+	const setLimit = (next: number) => onDraft({ ...setting, limit: next });
 	return (
 		<div className="flex min-w-0 flex-col gap-4 p-5">
 			<div className="flex flex-wrap items-start justify-between gap-3">
@@ -188,16 +241,39 @@ function RuleDetail({
 						{rule.name}
 					</h3>
 					<p className="text-muted m-0 mt-0.5 text-[12px]">
-						{rule.sub} · {customised ? 'Threshold saved for this load test.' : rule.limitNote}
+						{rule.sub} · {customised ? 'Saved for this load test.' : rule.limitNote}
 					</p>
 				</div>
-				{limit !== undefined && <LimitInput limit={limit} onChange={onDraft} rule={rule} />}
+				{limit !== undefined && (
+					<div className="text-muted flex items-center gap-2 text-[13px]">
+						Fires {rule.side}
+						<NumberField
+							label={`Threshold in ${rule.unit}`}
+							max={rule.max}
+							min={0}
+							onChange={setLimit}
+							unit={rule.unit}
+							value={limit}
+						/>
+						for
+						<NumberField
+							label={rule.windowUnit === 's' ? 'Window in seconds' : 'Window in runs'}
+							max={rule.maxWindow}
+							min={rule.step}
+							onChange={next => onDraft({ ...setting, window: next })}
+							step={rule.step}
+							unit={rule.windowUnit === 'runs' && window === 1 ? 'run' : rule.windowUnit}
+							value={window}
+							whole
+						/>
+					</div>
+				)}
 			</div>
 			<div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
 				{limit === undefined ? (
 					<>
 						<span className="text-muted">No threshold on this metric.</span>
-						<Button onClick={() => onDraft(startingLimit(rule))}>Test a threshold</Button>
+						<Button onClick={() => setLimit(startingLimit(rule))}>Test a threshold</Button>
 					</>
 				) : (
 					<span aria-live="polite" className="flex items-baseline gap-3">
@@ -208,7 +284,7 @@ function RuleDetail({
 						</b>
 						{draft !== undefined && (
 							<span className="text-muted tabular">
-								Saved threshold: {saved === undefined ? 'none' : savedVerdict.fires}
+								Saved threshold: {saved.limit === undefined ? 'none' : savedVerdict.fires}
 							</span>
 						)}
 						{now.brief > 0 && (
@@ -235,7 +311,7 @@ function RuleDetail({
 						<Button disabled={save.isPending} onClick={() => save.mutate(undefined)}>
 							{rule.defaultLimit === undefined
 								? 'Remove threshold'
-								: `Use default (${rule.fmt(rule.defaultLimit)})`}
+								: `Use default (${condition(rule, settingOf(rule, undefined))})`}
 						</Button>
 					)}
 				</span>
@@ -243,53 +319,71 @@ function RuleDetail({
 			<AlertChart
 				breaches={now.breaches}
 				limit={limit}
-				onLimit={onDraft}
+				onLimit={setLimit}
 				rule={rule}
-				saved={saved}
+				saved={saved.limit}
+				window={window}
 			/>
 		</div>
 	);
 }
 
-function LimitInput({
-	limit,
+// Applies each valid value as it is typed. Leaving the field pulls an out-of-range one to the nearest bound and
+// an emptied one back to where it started.
+function NumberField({
+	label,
+	max = Infinity,
+	min,
 	onChange,
-	rule
+	step = 'any',
+	unit,
+	value,
+	whole
 }: {
-	limit: number;
-	onChange: (limit: number) => void;
-	rule: TAlertRule;
+	label: string;
+	max?: number;
+	min: number;
+	onChange: (value: number) => void;
+	step?: number | 'any';
+	unit: string;
+	value: number;
+	whole?: boolean;
 }) {
-	const commit = (input: HTMLInputElement) => {
-		const typed = input.valueAsNumber;
-		if (typed >= 0 && typed <= (rule.max ?? Infinity)) {
-			onChange(typed);
-		} else {
-			input.value = String(limit);
+	const [edit, setEdit] = useState<{ from: number; text: string }>();
+	const finish = (input: HTMLInputElement) => {
+		if (!edit) {
+			return;
 		}
+		const typed = input.valueAsNumber;
+		const rounded = whole ? Math.round(typed) : typed;
+		onChange(Number.isNaN(typed) ? edit.from : Math.max(min, Math.min(max, rounded)));
+		setEdit(undefined);
 	};
 	return (
-		<label className="text-muted flex items-center gap-2 text-[13px]">
-			Fires {rule.side}
-			<span className="border-line-strong bg-card text-fg focus-within:outline-accent inline-flex h-8 items-center gap-1 rounded-[2px] border px-2 focus-within:outline-2">
-				<input
-					aria-label={`Threshold in ${rule.unit}`}
-					className="tabular w-16 bg-transparent text-right font-semibold outline-none"
-					defaultValue={limit}
-					key={limit}
-					min={0}
-					onBlur={e => commit(e.currentTarget)}
-					onKeyDown={e => {
-						if (e.key === 'Enter') {
-							commit(e.currentTarget);
-						}
-					}}
-					step="any"
-					type="number"
-				/>
-				<span className="text-muted">{rule.unit}</span>
-			</span>
-			for {rule.windowLabel}
+		<label className="border-line-strong bg-card text-fg focus-within:outline-accent inline-flex h-8 items-center gap-1 rounded-[2px] border px-2 focus-within:outline-2">
+			<input
+				aria-label={label}
+				className={`tabular bg-transparent text-right font-semibold outline-none ${whole ? 'w-12' : 'w-16'}`}
+				max={max === Infinity ? undefined : max}
+				min={min}
+				onBlur={e => finish(e.currentTarget)}
+				onChange={e => {
+					const typed = e.currentTarget.valueAsNumber;
+					setEdit({ from: edit?.from ?? value, text: e.currentTarget.value });
+					if (typed >= min && typed <= max && (!whole || Number.isInteger(typed))) {
+						onChange(typed);
+					}
+				}}
+				onKeyDown={e => {
+					if (e.key === 'Enter') {
+						finish(e.currentTarget);
+					}
+				}}
+				step={step}
+				type="number"
+				value={edit?.text ?? value}
+			/>
+			<span className="text-muted">{unit}</span>
 		</label>
 	);
 }

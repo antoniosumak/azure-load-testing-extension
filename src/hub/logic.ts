@@ -259,16 +259,18 @@ export function regressionRules(
 	const every = Math.ceil(shown.length / 8);
 	const base = new Map(baseline?.endpoints.map(e => [epKey(e), e.p95]));
 	const shared = {
+		defaultWindow: ALERT_WINDOW,
 		fmt: fmtMs,
 		labels: shown.map(r => `#${r.buildNumber} · ${fmtWhen(r.startedAt)}`),
 		latest: true,
+		maxWindow: ALERT_RUNS,
 		side: 'above',
 		span: Math.max(1, shown.length - 1),
+		step: 1,
 		sub: 'p95 per run',
 		ticks: shown.flatMap((r, at) => (at % every ? [] : [{ at, label: fmtDay(r.startedAt) }])),
 		unit: 'ms',
-		window: ALERT_WINDOW,
-		windowLabel: `${ALERT_WINDOW} runs`
+		windowUnit: 'runs'
 	} as const;
 	return endpointNames(shown)
 		.map((name): TAlertRule => {

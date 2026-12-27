@@ -3,9 +3,13 @@ import { regressionRules } from '../src/hub/logic.ts';
 import {
 	axisTop,
 	findBreaches,
+	fmtWindow,
 	judge,
 	lineSegments,
+	overrideOf,
 	runRules,
+	sameSetting,
+	settingOf,
 	snapLimit
 } from '../src/ui/alerts.ts';
 import type { TAlertRule } from '../src/ui/alerts.types.ts';
@@ -15,24 +19,26 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 const series = (values: Array<number | null>, o: Partial<TAlertRule> = {}): TAlertRule => ({
+	defaultWindow: 3,
 	fmt: String,
 	id: 'x',
 	labels: values.map((_, i) => `p${i}`),
 	limitNote: '',
+	maxWindow: values.length,
 	name: 'x',
 	side: 'above',
 	span: values.length,
+	step: 1,
 	sub: '',
 	ticks: [],
 	unit: 'ms',
 	values,
-	window: 3,
-	windowLabel: '30s',
+	windowUnit: 'runs',
 	...o
 });
 
 test('a breach runs between the points where the line crosses the limit', () => {
-	const [b, ...rest] = findBreaches(series([0, 200, 200, 200, 0]), 100);
+	const [b, ...rest] = findBreaches(series([0, 200, 200, 200, 0]), { limit: 100, window: 3 });
 	assert.equal(rest.length, 0);
 	assert.deepEqual(
 		{ fires: b.fires, first: b.first, from: b.from, last: b.last, to: b.to },
@@ -48,19 +54,23 @@ test('a breach runs between the points where the line crosses the limit', () => 
 });
 
 test('the window counts whole points: one short is a brief spike, exactly the window fires', () => {
-	const fires = (values: Array<number>) => findBreaches(series(values), 100).map(b => b.fires);
+	const fires = (values: Array<number>) =>
+		findBreaches(series(values), { limit: 100, window: 3 }).map(b => b.fires);
 	assert.deepEqual(fires([0, 9000, 9000, 0]), [false]);
 	assert.deepEqual(fires([0, 101, 101, 101, 0]), [true]);
 	assert.deepEqual(fires([200, 0, 200, 200, 200]), [false, true]);
 });
 
 test('a value on the limit is not a breach', () => {
-	assert.deepEqual(findBreaches(series([100, 100, 100]), 100), []);
-	assert.deepEqual(findBreaches(series([0, 0, 0]), 0), []);
+	assert.deepEqual(findBreaches(series([100, 100, 100]), { limit: 100, window: 3 }), []);
+	assert.deepEqual(findBreaches(series([0, 0, 0]), { limit: 0, window: 3 }), []);
 });
 
 test('missing data ends a breach, and the last point holds to the end of the axis', () => {
-	const breaches = findBreaches(series([200, 200, null, 200, 200], { span: 4.5 }), 100);
+	const breaches = findBreaches(series([200, 200, null, 200, 200], { span: 4.5 }), {
+		limit: 100,
+		window: 3
+	});
 	assert.deepEqual(
 		breaches.map(b => [b.from, b.to, b.fires]),
 		[
@@ -83,7 +93,7 @@ test('missing data ends a breach, and the last point holds to the end of the axi
 });
 
 test('a floor such as throughput breaches below its limit', () => {
-	const [b] = findBreaches(series([10, 2, 2, 2, 10], { side: 'below' }), 6);
+	const [b] = findBreaches(series([10, 2, 2, 2, 10], { side: 'below' }), { limit: 6, window: 3 });
 	assert.deepEqual([b.from, b.to, b.fires], [0.5, 3.5, true]);
 });
 
@@ -91,7 +101,7 @@ test('verdict: raising the limit turns breaches brief, then healthy; no limit is
 	const rule = series([0, 300, 150, 150, 0, 300, 300, 300, 0]);
 	assert.deepEqual(
 		[100, 200, 400, undefined].map(limit => {
-			const { brief, fires, state } = judge(rule, limit);
+			const { brief, fires, state } = judge(rule, { limit, window: 3 });
 			return [state, fires, brief];
 		}),
 		[
@@ -101,13 +111,69 @@ test('verdict: raising the limit turns breaches brief, then healthy; no limit is
 			['muted', 0, 0]
 		]
 	);
-	assert.equal(judge(series([0, 300, 0]), 100).state, 'brief');
+	assert.equal(judge(series([0, 300, 0]), { limit: 100, window: 3 }).state, 'brief');
 });
 
 test('across runs only a breach that reaches the latest run needs attention', () => {
-	const over = { latest: true, window: 2 };
-	assert.equal(judge(series([1, 9, 9, 1], over), 5).state, 'recovered');
-	assert.equal(judge(series([1, 9, 9], over), 5).state, 'firing');
+	const setting = { limit: 5, window: 2 };
+	assert.equal(judge(series([1, 9, 9, 1], { latest: true }), setting).state, 'recovered');
+	assert.equal(judge(series([1, 9, 9], { latest: true }), setting).state, 'firing');
+});
+
+test('a longer window turns breaches into brief spikes, a shorter one makes them fire', () => {
+	const rule = series([0, 9, 0, 9, 9, 0, 9, 9, 9, 0], {
+		defaultWindow: 30,
+		step: 10,
+		windowUnit: 's'
+	});
+	assert.deepEqual(
+		[10, 20, 25, 30, 40].map(window => {
+			const { breaches, brief, fires, state } = judge(rule, { limit: 5, window });
+			return [fires, brief, state, breaches.map(b => b.fires)];
+		}),
+		[
+			[3, 0, 'firing', [true, true, true]],
+			[2, 1, 'firing', [false, true, true]],
+			[1, 2, 'firing', [false, false, true]],
+			[1, 2, 'firing', [false, false, true]],
+			[0, 3, 'brief', [false, false, false]]
+		]
+	);
+	assert.deepEqual([fmtWindow(rule, 30), fmtWindow(rule, 90)], ['30s', '1m 30s']);
+});
+
+test('across runs the window counts runs in a row', () => {
+	const rule = series([1, 9, 1, 9, 9], { latest: true });
+	assert.deepEqual(
+		[1, 2, 3].map(window => {
+			const { brief, fires, state } = judge(rule, { limit: 5, window });
+			return [fmtWindow(rule, window), fires, brief, state];
+		}),
+		[
+			['1 run', 2, 0, 'firing'],
+			['2 runs', 1, 1, 'firing'],
+			['3 runs', 0, 2, 'brief']
+		]
+	);
+});
+
+test('only what differs from the defaults is stored, and it reads back as the same setting', () => {
+	const rule = series([1], { defaultLimit: 100 });
+	const stored = (limit: number | undefined, window: number) => overrideOf(rule, { limit, window });
+	assert.equal(stored(100, 3), undefined);
+	assert.deepEqual(stored(100, 5), { window: 5 });
+	assert.deepEqual(stored(80, 3), { limit: 80 });
+	assert.deepEqual(stored(80, 5), { limit: 80, window: 5 });
+	assert.deepEqual(settingOf(rule, { window: 5 }), { limit: 100, window: 5 });
+	assert.deepEqual(settingOf(rule, stored(80, 5)), { limit: 80, window: 5 });
+	assert.deepEqual(settingOf(rule, undefined), { limit: 100, window: 3 });
+});
+
+test('a changed window alone is an unsaved change, and changing it back is not', () => {
+	const saved = { limit: 100, window: 3 };
+	assert.equal(sameSetting({ limit: 100, window: 4 }, saved), false);
+	assert.equal(sameSetting({ limit: 90, window: 3 }, saved), false);
+	assert.equal(sameSetting({ limit: 100, window: 3 }, saved), true);
 });
 
 test('a dragged limit stays on the chart and on a round step', () => {
@@ -171,6 +237,13 @@ test('run rules take the strictest k6 limit, and defaults where k6 has none', ()
 	assert.deepEqual(rules[3].values, [0, 10, null]);
 	assert.deepEqual(rules[4].values, [10, 5, 0]);
 	assert.equal(rules[0].span, 2.5);
+	assert.deepEqual(
+		[rules[0], rules[5]].map(r => [r.step, r.defaultWindow, r.maxWindow, r.windowUnit]),
+		[
+			[10, 30, 30, 's'],
+			[60, 120, 120, 's']
+		]
+	);
 	assert.deepEqual(runRules(rate), []);
 });
 
@@ -235,5 +308,5 @@ test('regression rules put each endpoint against 25% over its baseline, oldest r
 			['GET b', undefined, [null, 5, 5]]
 		]
 	);
-	assert.equal(judge(rules[0], rules[0].defaultLimit).state, 'firing');
+	assert.equal(judge(rules[0], settingOf(rules[0], undefined)).state, 'firing');
 });

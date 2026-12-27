@@ -105,7 +105,13 @@ export interface TRunNote {
 export interface TAlertLimits {
 	id: string;
 	key: string; // resultKey
-	limits: Record<string, number>; // by alert rule id
+	limits: Record<string, TAlertOverride>; // by alert rule id
+}
+
+// Only what differs from the rule's defaults, so an untouched part keeps following them.
+export interface TAlertOverride {
+	limit?: number;
+	window?: number; // seconds of a run, or runs in a row
 }
 
 export type TRowStatus = 'ok' | 'regressed' | 'failing' | 'new';

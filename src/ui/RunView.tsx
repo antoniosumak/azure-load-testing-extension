@@ -44,7 +44,7 @@ import {
 	setNote
 } from '../data.ts';
 import { AlertPanel } from './AlertPanel.tsx';
-import { judge, runRules } from './alerts.ts';
+import { judge, runRules, settingOf } from './alerts.ts';
 import { Button, StatusChip } from './controls.tsx';
 import {
 	endpointRows,
@@ -240,8 +240,7 @@ function ResultView({
 	});
 	const firing = alertLimits.isPending
 		? 0
-		: rules.filter(r => judge(r, alertLimits.data?.[r.id] ?? r.defaultLimit).state === 'firing')
-				.length;
+		: rules.filter(r => judge(r, settingOf(r, alertLimits.data?.[r.id])).state === 'firing').length;
 	const tabNote = {
 		alerts: firing ? `${firing} firing` : undefined,
 		endpoints: undefined,
